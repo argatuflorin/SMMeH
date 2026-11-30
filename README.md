@@ -15,6 +15,7 @@ Florin Ciprian Argatu · 2026–2027. Denumiri conform STANDARD DENUMIRI ACADEMI
 | L05 | Comunicația HTTP între două ESP32 (însoțește cursul C05) | [SMMeH_L05_Comunicatie_HTTP_v1.0.html](L05/SMMeH_L05_Comunicatie_HTTP_v1.0.html) |
 | L06 | Puls transmis prin Bluetooth Low Energy (însoțește cursul C06) | [SMMeH_L06_Puls_BLE_v1.0.html](L06/SMMeH_L06_Puls_BLE_v1.0.html) |
 | L07 | Puls și stare transmise prin MQTT (însoțește cursul C07) | [SMMeH_L07_MQTT_Puls_v1.0.html](L07/SMMeH_L07_MQTT_Puls_v1.0.html) |
+| L08 | Node-RED: dashboard pentru pulsul din L07 (însoțește cursul C08) | [SMMeH_L08_NodeRED_Dashboard_v1.0.html](L08/SMMeH_L08_NodeRED_Dashboard_v1.0.html) |
 
 **[Deschide Virtual Laboratory](https://argatuflorin.github.io/SMMeH/)**
 

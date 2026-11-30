@@ -1,0 +1,998 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMMeH · L08 · Node-RED: dashboard pentru puls</title>
+<style>
+:root {
+  --v: #0e7490; --p: #ecfeff; --teal: #be185d; --line: #cfe4e8;
+  --adv: #7c3aed; --ok: #26713c; --old: #996d00; --bad: #ad2424;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: #000; font: 16px/1.65 system-ui, Arial, sans-serif; }
+main { max-width: 1160px; margin: auto; padding: 30px 24px 65px; }
+h1 { font-size: clamp(28px, 4vw, 43px); line-height: 1.17; margin: 14px 0; }
+h2 { font-size: 25px; margin: 0 0 16px; }
+h3 { font-size: 19px; }
+header { padding: 28px 0; border-bottom: 3px solid var(--v); }
+.eyebrow { font-size: 13px; font-weight: 750; letter-spacing: .08em; }
+.lead { max-width: 850px; font-size: 18px; }
+nav { display: flex; gap: 10px; flex-wrap: wrap; margin: 22px 0; }
+nav a { padding: 7px 12px; background: var(--p); text-decoration: none; border-radius: 7px; color: #000; }
+section { padding: 28px 0; border-bottom: 1px solid var(--line); scroll-margin-top: 15px; }
+.note { padding: 14px 18px; background: var(--p); border-radius: 10px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.controlgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+label { display: block; font-size: 14px; font-weight: 650; }
+label.inline { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+label.inline input { width: auto; display: inline; }
+input, select { display: block; width: 100%; padding: 10px; border: 1px solid #aaa; border-radius: 6px; background: white; font: inherit; }
+button { font: 600 14px system-ui; padding: 11px 15px; background: var(--p); border: 1px solid var(--v); border-radius: 7px; cursor: pointer; color: #000; }
+button:hover { background: #cffafe; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+button[aria-pressed=true] { border-width: 3px; background: #eee; }
+.buttons { display: flex; gap: 10px; flex-wrap: wrap; margin: 18px 0; align-items: end; }
+.muted { font-size: 14px; }
+.card { padding: 18px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 20px 0; }
+.metric { padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
+.metric b { display: block; font-size: 21px; }
+.diagram { position: relative; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 50px; padding: 30px 15px; background: var(--p); border-radius: 12px; margin: 20px 0; }
+.node { position: relative; z-index: 2; background: #fff; border: 2px solid var(--v); padding: 18px; border-radius: 12px; text-align: center; }
+.node.rx { border-color: var(--teal); }
+.node.gw { border-style: dashed; border-color: #777; }
+.node strong { display: block; font-size: 20px; }
+.node small { display: block; }
+.linkline { position: absolute; height: 3px; background: var(--v); left: 20%; right: 20%; top: 50%; }
+.linkline.cut { background: repeating-linear-gradient(90deg, var(--bad) 0 10px, transparent 10px 18px); }
+.packet { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--v); top: calc(50% - 6px); left: 22%; animation: travel .7s linear forwards; z-index: 3; }
+.packet.adv { background: var(--adv); border-radius: 2px; }
+@keyframes travel { to { left: 48%; } }
+.badge { display: inline-block; font-size: 15px; font-weight: 700; padding: 6px 10px; border-radius: 6px; background: #eee; }
+.good { background: #e1f3e5; border: 1px solid var(--ok); }
+.old { background: #fff0cc; border: 1px solid var(--old); }
+.bad { background: #ffe3e3; border: 1px solid var(--bad); }
+.chart { width: 100%; height: 285px; display: block; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.chart.radio { height: 170px; }
+.tablewrap { overflow: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 12px 0; }
+th, td { border: 1px solid #d9d9d9; padding: 9px; text-align: left; }
+th { background: var(--p); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f7f7f7; padding: 15px; border: 1px solid #ddd; font: 14px/1.55 ui-monospace, Consolas, monospace; }
+.bytes { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.byte { font: 700 20px ui-monospace, Consolas, monospace; padding: 8px 12px; border: 2px solid var(--v); border-radius: 8px; background: #fff; text-align: center; }
+.byte small { display: block; font: 12px system-ui; }
+.byte.f { border-color: var(--adv); }
+.byte.h { border-color: var(--teal); }
+details { margin: 12px 0; border: 1px solid var(--line); padding: 14px; border-radius: 8px; }
+summary { cursor: pointer; font-weight: 700; }
+.formula { text-align: center; margin: 15px 0; font-family: Georgia, serif; font-size: 18px; }
+.formula span { float: right; font-size: 14px; }
+.log { height: 165px; overflow: auto; font: 13px/1.6 ui-monospace, monospace; background: #fafafa; padding: 12px; border: 1px solid var(--line); }
+.steps li { margin-bottom: 12px; }
+.printsheet { display: none; }
+footer { padding-top: 25px; font-size: 13px; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .grid { grid-template-columns: 1fr; }
+  .controlgrid, .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .diagram { gap: 12px; padding: 18px 5px; }
+  .node { padding: 9px; font-size: 13px; }
+  .node strong { font-size: 15px; }
+  main { padding: 15px; }
+  .chart { height: 250px; }
+}
+@media print {
+  nav, .buttons, .log, details, .noprint { display: none !important; }
+  main { max-width: none; padding: 0; font-size: 11pt; }
+  header { padding: 10px 0; }
+  h1 { font-size: 22pt; }
+  .printsheet { display: block; }
+  .card, .diagram, .metrics { break-inside: avoid; }
+  .chart { height: 200px; }
+  footer { font-size: 9pt; }
+}
+@media (prefers-reduced-motion: reduce) { .packet { animation: none; display: none; } }
+.diagram3 { display: grid; grid-template-columns: 1fr 1.1fr 1fr; gap: 26px; padding: 24px 15px; background: var(--p); border-radius: 12px; margin: 20px 0; align-items: center; }
+.diagram3 .col { display: grid; gap: 14px; }
+.diagram3 .col.mid { grid-template-columns: 1fr; position: relative; }
+.node.broker { border-color: #b45309; background: #fff7ed; }
+.wire { position: relative; height: 4px; background: var(--v); border-radius: 2px; }
+.wire.cut { background: repeating-linear-gradient(90deg, var(--bad) 0 10px, transparent 10px 18px); }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 0.93em; }
+.controlgrid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; }
+.card label { margin-top: 8px; }
+.filebtn { display: inline-block; font: 600 14px system-ui; padding: 11px 15px; background: var(--p); border: 1px solid var(--v); border-radius: 7px; cursor: pointer; }
+.filebtn input { display: none; }
+.sheetin { padding: 6px; font-size: 14px; }
+.dot { position: absolute; top: -6px; left: 0; width: 15px; height: 15px; border-radius: 50%; background: var(--v); animation: slide .6s linear forwards; }
+.dot.w { background: var(--bad); }
+@keyframes slide { to { left: calc(100% - 15px); } }
+@media (prefers-reduced-motion: reduce) { .dot { display: none; } }
+@media (max-width: 760px) { .diagram3 { grid-template-columns: 1fr; } }
+@media print { .sheetin { border: none; border-bottom: 1px solid #999; } }
+/* L08 – fluxul Node-RED */
+.flowwrap { display: grid; grid-template-columns: 1fr 1fr 2.6fr 1fr; gap: 18px; align-items: center; margin: 18px 0; position: relative; }
+.fcol { position: relative; }
+.fcol:not(:last-child)::after { content: "→"; position: absolute; right: -15px; top: 50%; transform: translateY(-50%); font-size: 22px; color: var(--v); font-weight: 800; }
+.nrbox { border: 2px solid #8f0000; border-radius: 12px; padding: 10px; background: #fff5f5; }
+.nrtitle { font-weight: 750; font-size: 14px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.flowgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fn { position: relative; border: 1.5px solid #999; border-radius: 8px; padding: 6px 8px; background: #fff; font-size: 13px; line-height: 1.3; transition: box-shadow .15s, background .15s; }
+.fn b { display: block; }
+.fn small { display: block; color: #333; font-family: ui-monospace, monospace; font-size: 11.5px; word-break: break-all; }
+.fn i { position: absolute; top: 4px; right: 6px; font-style: normal; font-size: 11px; color: #555; }
+.fn.mq { border-color: #6b21a8; background: #faf5ff; }
+.fn.js { border-color: #b45309; background: #fff7ed; }
+.fn.ch { border-color: #0e7490; background: #ecfeff; }
+.fn.sw { border-color: #be185d; background: #fdf2f8; }
+.fn.ij { border-color: #555; background: #f5f5f5; }
+.fn.flash { box-shadow: 0 0 0 3px #facc15; background: #fef9c3; }
+.fn.off { opacity: .35; }
+.node.ui { border-color: #26713c; background: #f0fdf4; }
+.node b { display: block; font-size: 22px; margin: 4px 0; }
+.badge.ok { background: #dcfce7; color: #14532d; }
+.badge.warn { background: #fef3c7; color: #78350f; }
+.badge.bad { background: #ffe3e3; color: #7f1d1d; }
+.log div.bad { color: var(--bad); background: none; border: 0; }
+.log div.warn { color: var(--old); }
+.log div.alarm { color: #fff; background: var(--bad); padding: 0 4px; }
+.mono { font-family: ui-monospace, monospace; font-size: 12.5px; word-break: break-all; }
+pre.file { max-height: 320px; overflow: auto; background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; font-size: 12.5px; }
+@media (max-width: 860px) {
+  .flowwrap { grid-template-columns: 1fr; }
+  .fcol:not(:last-child)::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -20px; transform: none; }
+  .flowgrid { grid-template-columns: repeat(2, 1fr); }
+}
+</style>
+<meta name="author" content="Florin-Ciprian Argatu"><meta name="copyright" content="© 2026 Florin-Ciprian Argatu – CC BY-NC-ND 4.0"><link rel="license" href="https://creativecommons.org/licenses/by-nc-nd/4.0/"></head>
+<body>
+<main>
+<header>
+<div class="eyebrow">SMMeH · L08 · MASTERAT TIMM · ÎNSOȚEȘTE CURSUL C08</div>
+<h1>Node-RED: dashboard pentru pulsul din L07</h1>
+<p class="lead">Sisteme de măsurare și monitorizare e-health folosind tehnologii IoT</p>
+<p>Gateway-ul e-health în containere: brokerul Mosquitto primește pulsul pacientului N, Node-RED îl transformă (json, change, switch), dă alarma la depășirea pragului, urmărește starea din testament și vechimea datelor și le afișează pe un dashboard.</p>
+<p>Florin Ciprian Argatu</p>
+<div class="note"><b>Laborator virtual — puls SIMULAT, gateway SIMULAT.</b> Acest fișier nu instalează nimic, nu pornește containere și nu deschide nicio conexiune de rețea. Brokerul, fluxul Node-RED și întârzierile (40 ms senzor–broker, 20 ms broker–Node-RED) sunt modelate. Gateway-ul real se pornește separat, cu Docker (secțiunea 7). Valorile nu sunt măsurări fiziologice și nu se folosesc pentru decizii clinice.</div>
+</header>
+<nav aria-label="Cuprins">
+<a href="#sistem">1. Sistem</a>
+<a href="#parametri">2. Varianta N</a>
+<a href="#experiment">3. Simulator</a>
+<a href="#calcul">4. Calcule și fișiere</a>
+<a href="#interpretare">5. Explicații</a>
+<a href="#ghid">6. Experimente</a>
+<a href="#montaj">7. Gateway real</a>
+<a href="#fisa">8. Fișă</a>
+</nav>
+
+<section id="sistem">
+<h2>1. Cine trimite, cine distribuie, cine prelucrează, cine afișează</h2>
+<div class="grid">
+<div>
+<p><b>Senzorul (ESP32 din L07)</b> publică pulsul în JSON pe <span class="mono" id="tPulsText">smmeh/pat07/puls</span> la fiecare T<sub>pub</sub> secunde și starea „online” / „offline” (testament) pe <span class="mono" id="tStareText">smmeh/pat07/stare</span>.</p>
+<p><b>Gateway-ul</b> este un calculator (laptop, VM sau Raspberry Pi) pe care Docker Compose pornește două containere în aceeași rețea: <b>mosquitto</b> (brokerul, portul 1883 publicat pentru ESP32) și <b>node-red</b> (editorul pe portul 1880, fluxurile în volumul <span class="mono">/data</span>).</p>
+</div>
+<div>
+<p><b>Fluxul Node-RED</b>: două noduri <span class="mono">mqtt in</span> folosesc același nod de configurare al brokerului (server <span class="mono">mosquitto</span>, port 1883). Pulsul trece prin <span class="mono">json</span>, apoi spre afișare (<span class="mono">change</span> → gauge și grafic) și spre decizie (<span class="mono">switch</span> → notificare). Starea merge direct la un <span class="mono">ui-text</span>.</p>
+<p><b>Vechimea datelor</b> se calculează în Node-RED: la fiecare puls ora sosirii se scrie în contextul fluxului; un <span class="mono">inject</span> la 1 s o compară cu ora curentă.</p>
+</div>
+</div>
+<div class="flowwrap" id="diagram">
+<div class="fcol">
+<div class="node"><strong>ESP32 senzor</strong><small id="cidNode">smmeh-pat07</small><b id="txDisplay">—</b><small id="senState">Pornire</small></div>
+</div>
+<div class="fcol">
+<div class="node broker"><strong>mosquitto</strong><small>container · :1883</small><b id="brkDisplay">—</b><small id="brkState">—</small></div>
+</div>
+<div class="fcol wide">
+<div class="nrbox" id="nrBox">
+<div class="nrtitle">node-red · container · :1880 <span id="nrState" class="badge">—</span></div>
+<div class="flowgrid">
+<div class="fn mq" id="fn_in1"><b>mqtt in</b><small>…/puls</small><i id="c_in1">0</i></div>
+<div class="fn js" id="fn_json"><b>json</b><small>text → obiect</small><i id="c_json">0</i></div>
+<div class="fn ch" id="fn_change"><b>change</b><small>payload = payload.hr</small><i id="c_change">0</i></div>
+<div class="fn sw" id="fn_switch"><b>switch</b><small id="swRule">&gt; 79,5</small><i id="c_switch">0</i></div>
+<div class="fn mq" id="fn_in2"><b>mqtt in</b><small>…/stare</small><i id="c_in2">0</i></div>
+<div class="fn ij" id="fn_inject"><b>inject + context</b><small>vechime la 1 s</small><i id="c_inject">0</i></div>
+</div>
+</div>
+</div>
+<div class="fcol">
+<div class="node ui"><strong>Dashboard</strong><small>/dashboard</small><b id="uiDisplay">—</b><small id="uiState">—</small></div>
+</div>
+</div>
+</section>
+
+<section id="parametri">
+<h2>2. Fișa individuală după indicele N</h2>
+<p>N este numărul vostru din lista grupei (același ca în L07). Aceeași valoare N dă întotdeauna aceleași date. Resetarea simulării nu schimbă varianta.</p>
+<div class="controlgrid">
+<label>Disciplina<input id="group" value="SMMeH" readonly></label>
+<label>Indice N<input id="index" type="number" min="1" max="42" value="7"></label>
+<label>Topic puls<input id="topicOut" readonly></label>
+<label>Cod variantă<input id="varcode" readonly></label>
+</div>
+<div class="buttons">
+<button id="variant">Aplică varianta N și resetează</button>
+<button id="example">Exemplul N = 7</button>
+<button id="print">Tipărește fișa</button>
+</div>
+<p id="validation" role="status"></p>
+<div class="tablewrap"><table><tbody id="varTable"></tbody></table></div>
+</section>
+
+<section id="experiment">
+<h2>3. Simulatorul gateway-ului: broker + flux Node-RED + dashboard</h2>
+<p>Timpul modelului avansează în pași de 10 ms. Pauza îngheață tot modelul. Comenzile acționează în momentul curent al modelului. Fiecare nod din flux arată câte mesaje a prelucrat; nodul se aprinde când trece un mesaj.</p>
+<div class="controlgrid">
+<label>Serverul brokerului în Node-RED<select id="server"><option value="mosquitto" selected>mosquitto (numele serviciului)</option><option value="localhost">localhost</option></select></label>
+<label>mosquitto.conf<select id="conf"><option value="ok" selected>listener 1883 + allow_anonymous true</option><option value="none">fără fișier (configurare implicită)</option></select></label>
+<label>Prag alarmă (bpm)<input id="hrmax" readonly></label>
+<label>Prag date vechi (s)<input id="stale" readonly></label>
+</div>
+<div class="buttons">
+<label class="inline"><input type="checkbox" id="useJson" checked> Nodul json este în flux</label>
+<label class="inline"><input type="checkbox" id="useVolume" checked> /data montat pe volumul node-red-data</label>
+</div>
+<div class="buttons">
+<button id="play">Pornește</button>
+<button id="stepSmall">+0,5 s</button>
+<button id="step">+5 s</button>
+<button id="reset">Resetează</button>
+<label>Viteză<select id="speed"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="4">4×</option><option value="10">10×</option></select></label>
+</div>
+<div class="buttons">
+<button id="wifi" aria-pressed="false">Senzor: pierde Wi-Fi</button>
+<button id="reboot">Senzor: repornește</button>
+<button id="recreate">Node-RED: șterge și recreează containerul</button>
+<button id="restoreFlow">Node-RED: reimportă fluxul</button>
+<button id="down">docker compose down</button>
+<button id="up">docker compose up -d</button>
+</div>
+<div class="metrics">
+<div class="metric">Timp model<b id="clock">0,00 s</b></div>
+<div class="metric">mqtt in (Node-RED)<b id="mqStatus" class="badge">—</b></div>
+<div class="metric">Starea pacientului (ui-text)<b id="pStatus" class="badge">—</b></div>
+<div class="metric">Vechime ultimul puls<b id="age">—</b></div>
+<div class="metric">Puls pe gauge<b id="gauge">—</b></div>
+<div class="metric">Mesaje puls la Node-RED<b id="nRecv">0</b></div>
+<div class="metric">Notificări de alarmă<b id="nAlarm">0</b></div>
+<div class="metric">Mesaje pierdute (Node-RED absent)<b id="nLost">0</b></div>
+</div>
+<p id="thresholds" class="muted"></p>
+<div class="grid">
+<div class="card">
+<h3>Dashboard: pulsul pacientului (ui-chart)</h3>
+<p class="muted">Turcoaz continuu: HR(t) la senzor. Mov în trepte: valoarea afișată pe dashboard. Linia punctată roșie: pragul de alarmă.</p>
+<canvas id="values" class="chart" role="img" aria-label="Pulsul simulat și valoarea afișată pe dashboard"></canvas>
+</div>
+<div class="card">
+<h3>Vechimea datelor calculată în Node-RED</h3>
+<p class="muted">Linia punctată ocru: pragul 3·T<sub>pub</sub>. Linia punctată roșie: 1,5·K (testamentul brokerului). Vechimea se actualizează la fiecare tick al nodului inject (1 s).</p>
+<canvas id="ages" class="chart" role="img" aria-label="Vechimea datelor calculată în Node-RED"></canvas>
+</div>
+</div>
+<div class="grid">
+<div class="card">
+<h3>Bara laterală debug (ultimele mesaje după nodul json)</h3>
+<div id="debug" class="log" aria-label="Debug Node-RED"></div>
+</div>
+<div class="card">
+<h3>Notificări (ui-notification) și jurnal</h3>
+<div id="log" class="log" aria-label="Jurnal cronologic"></div>
+</div>
+</div>
+<h3>Ultimul msg care a ieșit din fiecare nod</h3>
+<div class="tablewrap">
+<table><thead><tr><th>Nod</th><th>t (s)</th><th>msg.topic</th><th>msg.payload</th><th>Tip payload</th></tr></thead>
+<tbody id="msgRows"></tbody></table>
+</div>
+<div class="buttons"><button id="csv">Exportă CSV simulare</button></div>
+</section>
+
+<section id="calcul">
+<h2>4. Calcule pentru varianta N și fișierele gateway-ului</h2>
+<div class="grid">
+<div class="card">
+<h3>Cât timp stă pacientul în alarmă</h3>
+<div class="tablewrap"><table><tbody id="alarmCalc"></tbody></table></div>
+<p class="muted">Modelul HR(t) are media 70 + 0,5·N și amplitudinea 8 bpm; pragul este 76 + 0,5·N. Diferența prag − medie este 6 bpm pentru orice N, deci condiția devine sin φ &gt; 0,75 (vezi C08, slide-ul 50).</p>
+</div>
+<div class="card">
+<h3>Fișierele gateway-ului pentru varianta N</h3>
+<p>Folderul <span class="mono">smmeh-gateway</span> conține două fișiere text. Al treilea fișier, <span class="mono">flows.json</span>, se importă în Node-RED (meniu → Import).</p>
+<div class="buttons">
+<button id="dlCompose">docker-compose.yml</button>
+<button id="dlConf">mosquitto.conf</button>
+<button id="dlFlows">flows.json (fluxul de pornire)</button>
+</div>
+<pre id="filePreview" class="file">—</pre>
+<p class="muted"><b>Netestat pe VM la data versiunii 1.0.</b> Fișierele sunt scrise după documentația Node-RED (rularea în Docker) și README-ul imaginii eclipse-mosquitto. Fluxul conține doar noduri de bază; widgeturile dashboard-ului (ui-gauge, ui-chart, ui-text, ui-notification) se adaugă din paletă după instalarea pachetului @flowfuse/node-red-dashboard.</p>
+</div>
+</div>
+</section>
+
+<section id="interpretare">
+<h2>5. Ce se poate deduce din date</h2>
+<div class="grid">
+<div class="card">
+<h3>Varianta, alarma și volumul de mesaje</h3>
+<div class="formula">T<sub>pub</sub> = 1 + (N mod 3) [s] · K = 10 + 5·(N mod 4) [s] <span>(1)</span></div>
+<div class="formula">HR(t<sub>u</sub>) = 70 + 0,5·N + 8·sin(2π·t<sub>u</sub>/40) [bpm] <span>(2)</span></div>
+<div class="formula">alarmă: HR &gt; 76 + 0,5·N ⇔ sin φ &gt; 0,75 <span>(3)</span></div>
+<div class="formula">f<sub>alarmă</sub> = (π − 2·arcsin 0,75) / 2π ≈ 0,230 → 9,2 s din 40 s <span>(4)</span></div>
+<p>Numărul de notificări pe perioadă depinde de T<sub>pub</sub>: câte momente de publicare cad în fereastra de 9,2 s. Fără grupare, fiecare mesaj peste prag produce o notificare.</p>
+</div>
+<div class="card">
+<h3>Vechime, testament și containere</h3>
+<div class="formula">date vechi: t<sub>inject</sub> − t<sub>ultim puls</sub> &gt; 3·T<sub>pub</sub> <span>(5)</span></div>
+<div class="formula">t<sub>offline</sub> ≤ t<sub>ultim pachet la broker</sub> + 1,5·K <span>(6)</span></div>
+<p>Vechimea se verifică doar la fiecare tick al nodului inject (1 s), deci alarma „date vechi” poate întârzia cu până la 1 s față de pragul exact.</p>
+<p>În containerul Node-RED, <span class="mono">localhost</span> este containerul însuși: brokerul se găsește după numele serviciului, <span class="mono">mosquitto</span>. Fără <span class="mono">listener</span>, Mosquitto acceptă doar conexiuni locale, adică din propriul container. Fără volum pe <span class="mono">/data</span>, fluxurile dispar odată cu containerul.</p>
+</div>
+</div>
+<details>
+<summary>De ce nodul json este necesar</summary>
+<p>Nodul <span class="mono">mqtt in</span> din fluxul de pornire livrează conținutul ca text. Nodul <span class="mono">json</span> îl transformă în obiect, ca <span class="mono">msg.payload.hr</span> să existe. Fără el, <span class="mono">switch</span> caută o proprietate inexistentă și nu dă niciodată alarma, iar gauge-ul nu primește un număr.</p>
+</details>
+</section>
+
+<section id="ghid">
+<h2>6. Experimente ghidate</h2>
+<p>Scrieți predicția înainte să porniți. Notați momentele din jurnal (timpul modelului).</p>
+<ol class="steps">
+<li><b>Fluxul funcționează.</b> Aplicați varianta N și rulați 45 s. Notați primul mesaj în debug, valoarea de pe gauge și momentele notificărilor din prima perioadă. Comparați numărul de notificări cu calculul din secțiunea 4.</li>
+<li><b>localhost în loc de mosquitto.</b> Resetați și alegeți serverul „localhost”. Ce arată starea nodului mqtt in? Ajunge pulsul pe dashboard? Reveniți la „mosquitto” în timpul rulării și notați reconectarea.</li>
+<li><b>Mosquitto fără configurare.</b> Resetați și alegeți „fără fișier”. De ce ESP32 nu se conectează, deși containerul rulează? Se conectează măcar Node-RED, care e în aceeași rețea Docker? De ce?</li>
+<li><b>Fără nodul json.</b> Debifați „Nodul json este în flux” și rulați o perioadă (40 s). Comparați tipul payload-ului din tabel cu cel de dinainte. Câte alarme apar? De ce?</li>
+<li><b>Wi-Fi pierdut.</b> Resetați; la t = 11 s pierdeți Wi-Fi. Notați momentul „date vechi” din ui-text și momentul „offline”. Comparați cu relațiile (5) și (6) și cu exemplul din L07.</li>
+<li><b>Containerul șters.</b> Rulați 20 s, apoi „șterge și recreează containerul”, o dată cu volum și o dată fără. Ce mesaje se pierd cât timp Node-RED pornește? Ce se întâmplă cu fluxul fără volum? Încheiați cu „docker compose down” și „up -d”: ce rămâne?</li>
+</ol>
+<div class="note" id="exampleNote"></div>
+</section>
+
+<section id="montaj">
+<h2>7. Gateway-ul real: Docker pe laptop sau pe VM</h2>
+<p>Varianta A (laptop): instalați Docker Desktop (Windows, macOS) sau Docker Engine (Linux) după docs.docker.com. Varianta B (VM pe SIERA A): primiți acces la laborator. Varianta C (fără Docker): rămâneți în simulatorul de mai sus și marcați în raport probele reale ca „neexecutat”. <b>Comenzile au fost scrise după documentație și nu au fost testate pe VM la data versiunii 1.0.</b></p>
+<ol class="steps">
+<li>Creați folderul <span class="mono">smmeh-gateway</span> și puneți în el <span class="mono">docker-compose.yml</span> și <span class="mono">mosquitto.conf</span> descărcate din secțiunea 4.</li>
+<li>Din folder, porniți stiva și verificați serviciile:</li>
+</ol>
+<pre>docker compose up -d</pre>
+<pre>docker compose ps</pre>
+<ol class="steps" start="3">
+<li>Verificați jurnalul brokerului (căutați portul 1883):</li>
+</ol>
+<pre>docker compose logs mosquitto</pre>
+<ol class="steps" start="4">
+<li>Deschideți editorul la <span class="mono">http://IP-gazdă:1880</span>. Din meniu → Manage palette → Install, instalați <span class="mono">@flowfuse/node-red-dashboard</span> (nu pachetul vechi node-red-dashboard).</li>
+<li>Meniu → Import: importați <span class="mono">flows.json</span>. Verificați nodul de configurare al brokerului: server <span class="mono">mosquitto</span>, port 1883. Apăsați Deploy.</li>
+<li>Sursa pulsului: placa ESP32 din L07 cu <span class="mono">MQTT_HOST</span> = adresa IP a gazdei; sau fila „Senzor simulat” din flux (activați nodul inject); sau un mesaj de probă:</li>
+</ol>
+<pre id="pubCmd"></pre>
+<ol class="steps" start="7">
+<li>Adăugați din paletă ui-gauge și ui-chart după nodul change, ui-notification după nodul „text alarmă” (ieșirea 1 a nodului switch) și ui-text după nodul mqtt in de stare. Deploy, apoi deschideți <span class="mono">http://IP-gazdă:1880/dashboard</span>.</li>
+<li>La final opriți stiva fără să ștergeți volumele:</li>
+</ol>
+<pre>docker compose down</pre>
+<details>
+<summary>Dacă nu funcționează</summary>
+<ul>
+<li>Nodul mqtt in rămâne „disconnected”: serverul este scris <span class="mono">localhost</span>; corect: <span class="mono">mosquitto</span>.</li>
+<li>ESP32 nu se conectează (rc = -2): mosquitto.conf lipsește sau nu are <span class="mono">listener 1883</span>; portul 1883 nu este publicat; firewall-ul gazdei blochează portul.</li>
+<li>„port is already allocated”: portul gazdei e ocupat; schimbați primul număr, de exemplu <span class="mono">"8080:1880"</span>.</li>
+<li>Fluxurile au dispărut: containerul a fost recreat fără volum pentru /data sau s-a rulat <span class="mono">down --volumes</span>.</li>
+<li>Nu apar nodurile ui-chart: pachetul @flowfuse/node-red-dashboard nu este instalat.</li>
+</ul>
+</details>
+</section>
+
+<section id="fisa">
+<h2>8. Fișa individuală și predarea</h2>
+<p id="sheetid"></p>
+<div class="printsheet">Nume și prenume: ____________________ Grupa: ________ Data: __________</div>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Mărime</th><th>Relația</th><th>Calculat</th><th>Simulator</th><th>Gateway real</th></tr></thead>
+<tbody id="sheetRows"></tbody>
+</table>
+</div>
+<div class="buttons noprint">
+<button id="sheetJson">Exportă fișa (JSON)</button>
+<label class="filebtn">Importă fișa (JSON)<input type="file" id="sheetImport" accept=".json,application/json"></label>
+<button id="sheetClear">Golește fișa</button>
+</div>
+<p id="sheetMsg" role="status" class="muted"></p>
+<p><b>Folosire:</b> laboratorul L08 însoțește cursul C08 (Gateway e-health). Cerințele de predare, capturile și evaluarea sunt cele din îndrumarul L08. Menționați explicit probele neexecutate. Nu înlocuiți o probă reală printr-o captură de simulator.</p>
+<p><b>Întrebări:</b> 1. De ce Node-RED nu găsește brokerul la localhost? 2. Ce face nodul json și ce se întâmplă fără el? 3. De ce ESP32 nu se conectează la un Mosquitto fără listener? 4. Ce rămâne după docker compose down și ce după down --volumes? 5. Cine anunță primul dispariția senzorului: vechimea sau testamentul? 6. De ce pacientul stă în alarmă același procent din timp pentru orice N?</p>
+</section>
+
+<footer>
+<b>Referințe</b><br>
+Argatu F. C. SMMeH_C08_Gateway_eHealth (curs), v1.0, 2026; SMMeH_C07_MQTT_eHealth și SMMeH_L07_MQTT_Puls, v1.0, 2026.<br>
+OpenJS Foundation — Node-RED Documentation (Concepts, Core nodes, Running under Docker), Apache 2.0: https://nodered.org/docs/<br>
+Node-RED Cookbook — Connect to an MQTT broker: https://cookbook.nodered.org/mqtt/connect-to-broker<br>
+FlowFuse — FlowFuse Dashboard (Node-RED Dashboard 2.0), Apache 2.0: https://dashboard.flowfuse.com<br>
+Docker Inc. — Docker Docs: What is a container?, What is Docker Compose?, Apache 2.0: https://docs.docker.com<br>
+Eclipse Mosquitto — README imagine Docker eclipse-mosquitto; mosquitto.conf(5): https://mosquitto.org/<br>
+F. C. Argatu · SMMeH · 2026–2027 · SMMeH_L08_NodeRED_Dashboard_v1.0 · Aplicația nu transmite note și nu identifică studentul.
+</footer>
+</main>
+<script>
+// ===== CONSTANTE =====
+const VERSION = '1.0';
+const CODE = 'SMMeH-L08';
+const N_MIN = 1, N_MAX = 42, N_EXEMPLU = 7;
+const DT = 10;             // pas de simulare [ms]
+const D_SB = 40;           // întârziere senzor <-> broker [ms]
+const D_BN = 20;           // întârziere broker -> Node-RED [ms]
+const RETRY_MS = 5000;     // reîncercare conectare MQTT (senzor și Node-RED, model) [ms]
+const WIFI_BACK_MS = 1000; // reconectare după revenirea Wi-Fi [ms]
+const NR_START_MS = 3000;  // pornirea containerului Node-RED (model) [ms]
+const BRK_START_MS = 1000; // pornirea containerului Mosquitto (model) [ms]
+const INJECT_MS = 1000;    // nodul inject al vechimii [ms]
+const WINDOW_MS = 60000;   // fereastra graficelor [ms]
+const FLASH_MS = 350;
+
+const $ = id => document.getElementById(id);
+const pad2 = n => String(n).padStart(2, '0');
+function fmt(v, d = 2) {
+  if (v === null || v === undefined || !isFinite(v)) return '—';
+  return Number(v).toFixed(d).replace('.', ',');
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ===== VARIANTA =====
+function variant(n) {
+  const nn = pad2(n);
+  return {
+    n, nn,
+    tpub: 1 + (n % 3),
+    ka: 10 + 5 * (n % 4),
+    hrmax: 76 + 0.5 * n,
+    root: 'smmeh/pat' + nn,
+    tPuls: 'smmeh/pat' + nn + '/puls',
+    tStare: 'smmeh/pat' + nn + '/stare',
+    cid: 'smmeh-pat' + nn
+  };
+}
+function validN(v) {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < N_MIN || n > N_MAX) return 'Indicele N trebuie să fie un număr întreg între ' + N_MIN + ' și ' + N_MAX + '.';
+  return '';
+}
+function hrAt(n, upMs) { return 70 + 0.5 * n + 8 * Math.sin(2 * Math.PI * (upMs / 1000) / 40); }
+function payloadPuls(seq, upMs, hr) {
+  return '{"seq":' + seq + ',"t":' + Math.round(upMs / 1000) + ',"hr":' + hr.toFixed(1) + ',"u":"bpm"}';
+}
+// fereastra de alarmă într-o perioadă de 40 s (uptime)
+function alarmWindow() {
+  const a = Math.asin(0.75);
+  const t1 = 40 * a / (2 * Math.PI), t2 = 20 - t1;
+  return { t1, t2, frac: (Math.PI - 2 * a) / (2 * Math.PI), sec: t2 - t1 };
+}
+function alarmsInPeriod(c, k) {
+  // momentele de publicare (uptime, s) din perioada k (0 = prima) aflate în fereastra de alarmă
+  const w = alarmWindow(), out = [];
+  for (let m = 1; m * c.tpub <= 40 * (k + 1) + 1e-9; m++) {
+    const t = m * c.tpub;
+    if (t < 40 * k) continue;
+    if (hrAt(c.n, t * 1000) > c.hrmax) out.push(t);
+  }
+  return out;
+}
+
+// ===== STAREA MODELULUI =====
+let cfg, S, playing = false, lastFrame = 0, acc = 0;
+const NODES = ['in1', 'json', 'change', 'switch', 'in2', 'inject'];
+const NODE_NAMES = { in1: 'mqtt in (puls)', json: 'json', change: 'change', switch: 'switch', in2: 'mqtt in (stare)', inject: 'inject + context' };
+
+function newState() {
+  const s = {
+    t: 0, q: [], log: [], dbg: [], hist: [], rows: [],
+    sen: { wifi: true, conn: false, boot: 0, seq: 0, nextPub: 0, retryAt: 0, sent: 0, last: null },
+    brk: { up: true, upAt: 0, conf: $('conf').value, senConn: false, senLast: null, retained: {} },
+    nr: { up: true, upAt: 0, flow: true, conn: false, retryAt: 500, lastPulse: null, stare: null, stale: false,
+          age: null, gauge: null, recv: 0, alarms: 0, lost: 0, nextInject: INJECT_MS, cnt: {}, out: {}, flash: {} },
+    alarmTimes: [], staleAt: null, offlineAt: null, firstPulse: null
+  };
+  NODES.forEach(k => { s.nr.cnt[k] = 0; s.nr.out[k] = null; s.nr.flash[k] = -1e9; });
+  return s;
+}
+function logS(text, kind = '') { S.log.push({ t: S.t, text, kind }); if (S.log.length > 400) S.log.shift(); }
+function at(dt, fn) { S.q.push({ at: S.t + dt, fn }); }
+function nodeOut(k, topic, payload) {
+  S.nr.cnt[k]++; S.nr.flash[k] = S.t;
+  S.nr.out[k] = { t: S.t, topic, payload, type: payload === undefined ? 'undefined' : (typeof payload === 'object' ? 'object' : typeof payload) };
+}
+function nrCanConnect() {
+  return S.nr.up && S.nr.flow && S.brk.up && S.brk.conf === 'ok' && $('server').value === 'mosquitto';
+}
+function brokerListensOutside() { return S.brk.up && S.brk.conf === 'ok'; }
+
+// ----- senzor -----
+function senTryConnect() {
+  if (!S.sen.wifi) return;
+  if (!brokerListensOutside()) {
+    logS('ESP32: MQTT eșuat, rc = -2 (broker inaccesibil din rețea). Reîncercare în 5 s.', 'bad');
+    S.sen.retryAt = S.t + RETRY_MS; return;
+  }
+  logS('ESP32 → broker: CONNECT (ClientId ' + cfg.cid + ', K = ' + cfg.ka + ' s, testament „offline” reținut).');
+  at(D_SB, () => {
+    if (!brokerListensOutside()) return;
+    S.brk.senConn = true; S.brk.senLast = S.t;
+    at(D_SB, () => {
+      if (!S.sen.wifi) return;
+      S.sen.conn = true; logS('ESP32: CONNACK – conectat. Publică „online” reținut.');
+      senPublish(cfg.tStare, 'online', true);
+    });
+  });
+}
+function senPublish(topic, payload, retain) {
+  S.sen.last = S.t;
+  at(D_SB, () => brokerReceive(topic, payload, retain));
+}
+function sensorTick() {
+  const s = S.sen;
+  if (!s.conn && s.wifi && S.t >= s.retryAt) { s.retryAt = S.t + RETRY_MS; senTryConnect(); }
+  if (S.t >= s.nextPub) {
+    const up = s.nextPub - s.boot;
+    s.nextPub += cfg.tpub * 1000;
+    const hr = hrAt(cfg.n, up);
+    const pl = payloadPuls(++s.seq, up, hr);
+    if (s.conn && s.wifi) { s.sent++; senPublish(cfg.tPuls, pl, false); }
+  }
+}
+// ----- broker -----
+function brokerReceive(topic, payload, retain) {
+  if (!S.brk.up || !S.brk.senConn) return;
+  S.brk.senLast = S.t;
+  if (retain) S.brk.retained[topic] = payload;
+  toNodeRed(topic, payload);
+}
+function toNodeRed(topic, payload) {
+  if (S.nr.conn) at(D_BN, () => { if (S.nr.conn) nrReceive(topic, payload); });
+  else if (topic === cfg.tPuls) S.nr.lost++;
+}
+function brokerTick() {
+  const b = S.brk;
+  if (b.up && b.senConn && S.t - b.senLast > 1.5 * cfg.ka * 1000) {
+    b.senConn = false; S.sen.conn = false;
+    b.retained[cfg.tStare] = 'offline';
+    logS('Broker: niciun pachet de la ' + cfg.cid + ' de ' + fmt(1.5 * cfg.ka, 1) + ' s (1,5·K). Închide conexiunea și publică testamentul „offline” (reținut).', 'warn');
+    toNodeRed(cfg.tStare, 'offline');
+  }
+}
+// ----- Node-RED -----
+function nrTick() {
+  const r = S.nr;
+  if (!r.conn && S.t >= r.retryAt && r.up) {
+    r.retryAt = S.t + RETRY_MS;
+    if (!r.flow) return;
+    if (nrCanConnect()) {
+      at(100, () => {
+        if (!nrCanConnect() || r.conn) return;
+        r.conn = true;
+        logS('Node-RED: nodul de configurare a conectat clientul la mosquitto:1883; abonare la ' + cfg.tPuls + ' și ' + cfg.tStare + '.');
+        const ret = S.brk.retained[cfg.tStare];
+        if (ret) at(D_BN, () => { if (r.conn) { logS('Broker → Node-RED: mesajul reținut „' + ret + '” de pe topicul de stare.'); nrReceive(cfg.tStare, ret); } });
+      });
+    } else {
+      const why = $('server').value === 'localhost' ? 'serverul localhost este chiar containerul node-red, unde nu rulează niciun broker'
+        : (!S.brk.up ? 'containerul mosquitto nu rulează' : 'Mosquitto fără listener ascultă doar în propriul container (loopback)');
+      logS('Node-RED: mqtt in „disconnected” – ' + why + '. Reîncercare.', 'bad');
+    }
+  }
+  if (r.conn && !nrCanConnect()) { r.conn = false; logS('Node-RED: conexiunea la broker s-a pierdut (mqtt in „disconnected”).', 'bad'); r.retryAt = S.t + 500; }
+  if (r.up && r.flow && S.t >= r.nextInject) {
+    r.nextInject += INJECT_MS;
+    if (r.lastPulse !== null) {
+      r.age = (S.t - r.lastPulse) / 1000;
+      const old = r.age > 3 * cfg.tpub;
+      nodeOut('inject', '', old ? 'DATE VECHI (' + fmt(r.age, 1) + ' s)' : 'date valide (' + fmt(r.age, 1) + ' s)');
+      if (old && !r.stale) { r.stale = true; if (S.staleAt === null) S.staleAt = S.t; logS('Node-RED (inject + context): vechime ' + fmt(r.age, 2) + ' s > 3·T_pub = ' + (3 * cfg.tpub) + ' s → ui-text „DATE VECHI”.', 'warn'); }
+      if (!old) r.stale = false;
+    }
+  }
+}
+function nrReceive(topic, payload) {
+  const r = S.nr;
+  if (topic === cfg.tStare) {
+    nodeOut('in2', topic, payload);
+    r.stare = payload;
+    if (payload === 'offline' && S.offlineAt === null) S.offlineAt = S.t;
+    logS('ui-text: pacient ' + cfg.nn + ' ' + (payload === 'online' ? 'ONLINE' : 'OFFLINE') + '.', payload === 'online' ? '' : 'bad');
+    return;
+  }
+  r.recv++;
+  if (S.firstPulse === null) S.firstPulse = S.t;
+  nodeOut('in1', topic, payload);
+  r.lastPulse = S.t;
+  let msg = payload;
+  if ($('useJson').checked) {
+    try { msg = JSON.parse(payload); } catch (e) { msg = payload; }
+    nodeOut('json', topic, msg);
+  }
+  S.dbg.push({ t: S.t, text: topic + ' : ' + (typeof msg === 'object' ? JSON.stringify(msg) : '"' + msg + '" (string)') });
+  if (S.dbg.length > 60) S.dbg.shift();
+  const hr = (msg && typeof msg === 'object') ? msg.hr : undefined;
+  nodeOut('change', topic, hr);
+  r.gauge = (typeof hr === 'number') ? hr : null;
+  nodeOut('switch', topic, msg);
+  if (typeof hr === 'number' && hr > cfg.hrmax) {
+    r.alarms++; S.alarmTimes.push(S.t);
+    logS('ui-notification: ALARMĂ pacient ' + cfg.nn + ' – HR ' + fmt(hr, 1) + ' bpm > ' + fmt(cfg.hrmax, 1) + ' bpm.', 'alarm');
+  }
+  S.rows.push({ t: S.t, topic, payload, type: typeof msg === 'object' ? 'object' : typeof msg, hr: hr === undefined ? '' : hr, alarm: typeof hr === 'number' && hr > cfg.hrmax });
+}
+
+// ===== PASUL =====
+function step() {
+  S.t += DT;
+  const due = S.q.filter(e => e.at <= S.t);
+  S.q = S.q.filter(e => e.at > S.t);
+  due.sort((a, b) => a.at - b.at).forEach(e => e.fn());
+  sensorTick(); brokerTick(); nrTick();
+  if (S.t % 100 === 0) {
+    const up = S.t - S.sen.boot;
+    S.hist.push({ t: S.t, hr: hrAt(cfg.n, up), ui: S.nr.gauge, age: S.nr.lastPulse === null ? null : (S.t - S.nr.lastPulse) / 1000 });
+    if (S.hist.length > 6000) S.hist.shift();
+  }
+}
+function runTo(target) { while (S.t < target) step(); }
+
+// ===== COMENZI =====
+function cmdWifi() {
+  const s = S.sen;
+  s.wifi = !s.wifi;
+  if (!s.wifi) { s.conn = false; logS('ESP32: Wi-Fi pierdut. Pachetele nu mai pleacă; brokerul nu știe încă.', 'bad'); }
+  else { logS('ESP32: Wi-Fi revenit; reconectare MQTT în ' + fmt(WIFI_BACK_MS / 1000, 1) + ' s.'); s.retryAt = S.t + WIFI_BACK_MS; }
+  $('wifi').setAttribute('aria-pressed', String(!s.wifi));
+  $('wifi').textContent = s.wifi ? 'Senzor: pierde Wi-Fi' : 'Senzor: restabilește Wi-Fi';
+}
+function cmdReboot() {
+  const s = S.sen;
+  s.conn = false; s.wifi = true; s.boot = S.t; s.seq = 0; s.nextPub = S.t + cfg.tpub * 1000; s.retryAt = S.t + WIFI_BACK_MS;
+  $('wifi').setAttribute('aria-pressed', 'false'); $('wifi').textContent = 'Senzor: pierde Wi-Fi';
+  logS('ESP32: repornire (uptime și seq de la zero).');
+}
+function nrStart(withFlow) {
+  const r = S.nr;
+  r.up = false; r.conn = false;
+  at(NR_START_MS, () => {
+    r.up = true; r.upAt = S.t; r.flow = withFlow; r.retryAt = S.t + 200;
+    r.nextInject = S.t + INJECT_MS; r.lastPulse = null; r.stale = false; r.age = null; r.gauge = null; r.stare = null;
+    logS(withFlow ? 'Node-RED pornit: fluxul încărcat din /data (volumul node-red-data).' : 'Node-RED pornit GOL: /data nu era pe volum, fluxul s-a pierdut. Reimportați fluxul.', withFlow ? '' : 'bad');
+  });
+}
+function cmdRecreate() {
+  if (!S.nr.up) return;
+  const vol = $('useVolume').checked;
+  logS('docker compose up -d --force-recreate node-red: containerul vechi se șterge' + (vol ? '; volumul node-red-data rămâne.' : '; /data nu este pe volum.'), 'warn');
+  nrStart(vol);
+}
+function cmdRestore() {
+  if (!S.nr.up) { logS('Node-RED nu rulează.', 'bad'); return; }
+  if (S.nr.flow) { logS('Fluxul este deja încărcat.'); return; }
+  S.nr.flow = true; S.nr.retryAt = S.t + 200; logS('Node-RED: flows.json reimportat (meniu → Import), Deploy.');
+}
+function cmdDown() {
+  if (!S.brk.up && !S.nr.up) return;
+  logS('docker compose down: containerele și rețeaua se șterg; volumele cu nume rămân.', 'warn');
+  S.brk.up = false; S.brk.senConn = false; S.sen.conn = false; S.nr.up = false; S.nr.conn = false;
+  S.sen.retryAt = S.t + RETRY_MS;
+  if (!$('useVolume').checked) S.nr.lostFlowOnUp = true;
+}
+function cmdUp() {
+  if (S.brk.up && S.nr.up) return;
+  logS('docker compose up -d: rețeaua și containerele se creează din nou.');
+  S.brk.conf = $('conf').value;
+  at(BRK_START_MS, () => { S.brk.up = true; S.brk.upAt = S.t; logS('mosquitto pornit' + (S.brk.conf === 'ok' ? ' (listener 1883).' : ' fără configurare: doar loopback în container.'), S.brk.conf === 'ok' ? '' : 'bad'); });
+  const vol = !S.nr.lostFlowOnUp; S.nr.lostFlowOnUp = false;
+  nrStart(vol);
+}
+
+// ===== INTERFAȚĂ =====
+function readN() { return Number($('index').value); }
+function applyVariant() {
+  const err = validN($('index').value);
+  $('validation').textContent = err;
+  if (err) return;
+  cfg = variant(readN());
+  fillStatic(); reset(); buildSheet(); showFile('compose');
+}
+function reset() {
+  playing = false; $('play').textContent = 'Pornește';
+  S = newState();
+  S.sen.nextPub = cfg.tpub * 1000; S.sen.retryAt = 0;
+  if (S.brk.conf !== 'ok') logS('mosquitto pornit fără fișier de configurare: ascultă doar pe loopback, în propriul container.', 'bad');
+  $('wifi').setAttribute('aria-pressed', 'false'); $('wifi').textContent = 'Senzor: pierde Wi-Fi';
+  logS('Model resetat: N = ' + cfg.n + ', T_pub = ' + cfg.tpub + ' s, K = ' + cfg.ka + ' s, prag ' + fmt(cfg.hrmax, 1) + ' bpm.');
+  render();
+}
+function fillStatic() {
+  $('topicOut').value = cfg.tPuls;
+  $('varcode').value = CODE + '-N' + cfg.nn + '-v' + VERSION;
+  $('hrmax').value = fmt(cfg.hrmax, 1);
+  $('stale').value = String(3 * cfg.tpub);
+  $('tPulsText').textContent = cfg.tPuls; $('tStareText').textContent = cfg.tStare; $('cidNode').textContent = cfg.cid;
+  $('swRule').textContent = 'payload.hr > ' + fmt(cfg.hrmax, 1);
+  const w = alarmWindow();
+  const rows = [
+    ['T_pub (relația 1)', cfg.tpub + ' s'], ['K / 1,5·K', cfg.ka + ' s / ' + fmt(1.5 * cfg.ka, 1) + ' s'],
+    ['Topicuri', cfg.tPuls + ' · ' + cfg.tStare], ['Media HR / interval', fmt(70 + 0.5 * cfg.n, 1) + ' bpm / ' + fmt(62 + 0.5 * cfg.n, 1) + ' … ' + fmt(78 + 0.5 * cfg.n, 1) + ' bpm'],
+    ['Prag alarmă (relația 3)', fmt(cfg.hrmax, 1) + ' bpm'], ['Prag date vechi (relația 5)', (3 * cfg.tpub) + ' s'],
+    ['Server broker în Node-RED', 'mosquitto : 1883']
+  ];
+  $('varTable').innerHTML = rows.map(r => '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>').join('');
+  const a0 = alarmsInPeriod(cfg, 0), a1 = alarmsInPeriod(cfg, 1);
+  const calc = [
+    ['Fereastra de alarmă (uptime)', fmt(w.t1, 2) + ' s < t < ' + fmt(w.t2, 2) + ' s, în fiecare perioadă de 40 s'],
+    ['Fracțiunea din timp (relația 4)', fmt(100 * w.frac, 1) + ' %'],
+    ['Secunde în alarmă / perioadă', fmt(w.sec, 2) + ' s'],
+    ['Publicări peste prag, perioada 1', a0.length + ' (t = ' + a0.map(x => x + ' s').join(', ') + ')'],
+    ['Publicări peste prag, perioada 2', a1.length + ' (t = ' + a1.map(x => x + ' s').join(', ') + ')'],
+    ['Medie pe perioadă ≈ 9,2 / T_pub', fmt(w.sec / cfg.tpub, 1)]
+  ];
+  $('alarmCalc').innerHTML = calc.map(r => '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>').join('');
+  $('thresholds').textContent = 'Prag alarmă ' + fmt(cfg.hrmax, 1) + ' bpm · prag date vechi 3·T_pub = ' + (3 * cfg.tpub) + ' s · testament după cel mult 1,5·K = ' + fmt(1.5 * cfg.ka, 1) + ' s de la ultimul pachet.';
+  $('pubCmd').textContent = 'docker compose exec mosquitto mosquitto_pub -t ' + cfg.tPuls + " -m '" + payloadPuls(1, cfg.tpub * 1000, hrAt(cfg.n, cfg.tpub * 1000)) + "'";
+  $('exampleNote').innerHTML = exampleText();
+}
+function pStatusText() {
+  const r = S.nr;
+  if (!r.up) return ['Node-RED oprit', 'bad'];
+  if (!r.flow) return ['flux lipsă', 'bad'];
+  if (r.stare === 'offline') return ['OFFLINE', 'bad'];
+  if (r.stare === null && r.lastPulse === null) return ['—', ''];
+  if (r.stale) return [(r.stare === 'online' ? 'online · ' : '') + 'DATE VECHI', 'warn'];
+  return [(r.stare === 'online' ? 'online · ' : '') + 'date valide', 'ok'];
+}
+function render() {
+  if (!S) return;
+  $('clock').textContent = fmt(S.t / 1000, 2) + ' s';
+  const mq = S.nr.conn ? ['connected', 'ok'] : ['disconnected', 'bad'];
+  $('mqStatus').textContent = mq[0]; $('mqStatus').className = 'badge ' + mq[1];
+  const ps = pStatusText(); $('pStatus').textContent = ps[0]; $('pStatus').className = 'badge ' + ps[1];
+  $('age').textContent = S.nr.lastPulse === null ? '—' : fmt((S.t - S.nr.lastPulse) / 1000, 2) + ' s';
+  $('gauge').textContent = S.nr.gauge === null ? '—' : fmt(S.nr.gauge, 1) + ' bpm';
+  $('nRecv').textContent = S.nr.recv; $('nAlarm').textContent = S.nr.alarms; $('nLost').textContent = S.nr.lost;
+  $('txDisplay').textContent = S.sen.wifi ? fmt(hrAt(cfg.n, S.t - S.sen.boot), 1) + ' bpm' : '—';
+  $('senState').textContent = !S.sen.wifi ? 'Wi-Fi pierdut' : (S.sen.conn ? 'conectat · seq ' + S.sen.seq : 'neconectat');
+  $('brkDisplay').textContent = S.brk.up ? (S.brk.conf === 'ok' ? 'listener 1883' : 'doar loopback') : 'oprit';
+  $('brkState').textContent = S.brk.up ? ('stare reținută: ' + (S.brk.retained[cfg.tStare] || '—')) : 'container oprit';
+  $('nrState').textContent = !S.nr.up ? 'pornește / oprit' : (!S.nr.flow ? 'fără flux' : (S.nr.conn ? 'connected' : 'disconnected'));
+  $('nrState').className = 'badge ' + (S.nr.up && S.nr.flow && S.nr.conn ? 'ok' : 'bad');
+  $('uiDisplay').textContent = S.nr.gauge === null ? '—' : fmt(S.nr.gauge, 1) + ' bpm';
+  $('uiState').textContent = ps[0] + ' · alarme ' + S.nr.alarms;
+  NODES.forEach(k => {
+    $('c_' + k).textContent = S.nr.cnt[k];
+    const el = $('fn_' + k);
+    el.classList.toggle('flash', S.t - S.nr.flash[k] < FLASH_MS);
+    el.classList.toggle('off', !S.nr.up || !S.nr.flow || (k === 'json' && !$('useJson').checked));
+  });
+  $('msgRows').innerHTML = NODES.map(k => {
+    const o = S.nr.out[k];
+    if (!o) return '<tr><td>' + esc(NODE_NAMES[k]) + '</td><td colspan="4">—</td></tr>';
+    const p = o.type === 'object' ? JSON.stringify(o.payload) : (o.type === 'string' ? '"' + o.payload + '"' : String(o.payload));
+    return '<tr><td>' + esc(NODE_NAMES[k]) + '</td><td>' + fmt(o.t / 1000, 2) + '</td><td class="mono">' + esc(o.topic) + '</td><td class="mono">' + esc(p) + '</td><td>' + esc(o.type) + '</td></tr>';
+  }).join('');
+  $('debug').innerHTML = S.dbg.slice(-30).map(d => '<div>' + fmt(d.t / 1000, 2) + ' s · ' + esc(d.text) + '</div>').join('') || 'Niciun mesaj.';
+  $('debug').scrollTop = 1e9;
+  $('log').innerHTML = S.log.slice(-120).map(e => '<div class="' + e.kind + '">' + fmt(e.t / 1000, 2) + ' s · ' + esc(e.text) + '</div>').join('');
+  $('log').scrollTop = 1e9;
+  drawLine('values', false); drawLine('ages', true);
+}
+function setupCanvas(cv) {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  cv.width = Math.max(10, r.width * d); cv.height = Math.max(10, r.height * d);
+  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); return [g, r.width, r.height];
+}
+function drawLine(id, isAge) {
+  const [g, W, H] = setupCanvas($(id));
+  g.clearRect(0, 0, W, H);
+  const L = 42, R = 10, T = 10, B = 26;
+  const t1 = Math.max(S.t, WINDOW_MS), t0 = t1 - WINDOW_MS;
+  const pts = S.hist.filter(p => p.t >= t0);
+  let y0, y1;
+  if (isAge) { y0 = 0; y1 = Math.max(1.5 * cfg.ka + 5, 3 * cfg.tpub + 2); } else { y0 = 60 + 0.5 * cfg.n; y1 = 82 + 0.5 * cfg.n; }
+  const X = t => L + (t - t0) / (t1 - t0) * (W - L - R), Y = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  g.strokeStyle = '#ddd'; g.fillStyle = '#333'; g.font = '11px system-ui'; g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) { const v = y0 + k * (y1 - y0) / 4; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.fillText(fmt(v, 0), 4, Y(v) + 4); }
+  for (let s = Math.ceil(t0 / 10000) * 10000; s <= t1; s += 10000) g.fillText(Math.round(s / 1000) + ' s', X(s) - 10, H - 8);
+  function hline(v, color) { g.save(); g.setLineDash([5, 4]); g.strokeStyle = color; g.lineWidth = 1.5; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.restore(); }
+  function line(key, color, stepMode) {
+    g.strokeStyle = color; g.lineWidth = 2; g.beginPath(); let started = false, prevY = null;
+    for (const p of pts) {
+      const v = p[key]; if (v === null || v === undefined) { started = false; continue; }
+      const x = X(p.t), y = Y(Math.min(Math.max(v, y0), y1));
+      if (!started) { g.moveTo(x, y); started = true; } else { if (stepMode) g.lineTo(x, prevY); g.lineTo(x, y); }
+      prevY = y;
+    }
+    g.stroke();
+  }
+  if (isAge) { hline(3 * cfg.tpub, '#996d00'); hline(1.5 * cfg.ka, '#ad2424'); line('age', '#0e7490', false); }
+  else { hline(cfg.hrmax, '#ad2424'); line('hr', '#0e7490', false); line('ui', '#7c3aed', true); }
+}
+function simulateScenario(n, wifiAtMs) {
+  const keepCfg = cfg, keepS = S;
+  cfg = variant(n); S = newState(); S.brk.conf = 'ok'; S.sen.nextPub = cfg.tpub * 1000;
+  const useJson = $('useJson').checked, server = $('server').value;
+  $('useJson').checked = true; $('server').value = 'mosquitto';
+  let out;
+  if (wifiAtMs === undefined) {
+    runTo(41000);
+    out = { first: S.firstPulse, alarms: S.alarmTimes.filter(t => t <= 40500).slice() };
+  } else {
+    runTo(wifiAtMs); cmdWifi(); runTo(wifiAtMs + 1.5 * cfg.ka * 1000 + 5000);
+    out = { stale: S.staleAt, offline: S.offlineAt };
+  }
+  $('useJson').checked = useJson; $('server').value = server;
+  cfg = keepCfg; S = keepS;
+  return out;
+}
+function exampleText() {
+  const a = simulateScenario(N_EXEMPLU), b = simulateScenario(N_EXEMPLU, 11000);
+  return '<b>Exemplul rezolvat N = 7 (din model):</b> T<sub>pub</sub> = 2 s, K = 25 s, prag 79,5 bpm, prag date vechi 6 s. Primul puls ajunge în Node-RED la ' + fmt(a.first / 1000, 2) + ' s. În prima perioadă apar ' + a.alarms.length + ' notificări, la t = ' + a.alarms.map(t => fmt(t / 1000, 2)).join('; ') + ' s (publicările de la 6, 8, 10, 12 și 14 s, care cad în fereastra 5,40 s … 14,60 s). Dacă Wi-Fi se pierde la 11 s, ultimul puls ajunge la 10,06 s; inject-ul de la ' + fmt(b.stale / 1000, 2) + ' s marchează „DATE VECHI” (vechime peste 6 s), iar testamentul „offline” ajunge în Node-RED la ' + fmt(b.offline / 1000, 2) + ' s (10,04 s + 37,5 s la broker).';
+}
+
+// ===== FIȘIERE GATEWAY =====
+function composeText() {
+  return ['# SMMeH L08 - gateway e-health (N = ' + cfg.n + ') - scris dupa nodered.org/docs/getting-started/docker',
+    '# si README-ul imaginii eclipse-mosquitto. Netestat pe VM la data versiunii 1.0.',
+    'services:', '  mosquitto:', '    image: eclipse-mosquitto:latest', '    ports:', '      - "1883:1883"', '    volumes:',
+    '      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf', '      - mosquitto-data:/mosquitto/data', '      - mosquitto-log:/mosquitto/log',
+    '  node-red:', '    image: nodered/node-red:latest', '    environment:', '      - TZ=Europe/Bucharest', '    ports:', '      - "1880:1880"',
+    '    volumes:', '      - node-red-data:/data', '    depends_on:', '      - mosquitto', 'volumes:', '  mosquitto-data:', '  mosquitto-log:', '  node-red-data:', ''].join('\n');
+}
+function confText() {
+  return ['# mosquitto.conf - LABORATOR, pacienti SIMULATI, retea inchisa.', '# Pentru date reale: allow_anonymous false + password_file (vezi C08, slide-ul 36).',
+    'listener 1883', 'allow_anonymous true', 'persistence true', 'persistence_location /mosquitto/data/', 'log_dest file /mosquitto/log/mosquitto.log', ''].join('\n');
+}
+function flowsJson() {
+  const st = 3 * cfg.tpub, thr = String(cfg.hrmax);
+  const f = [
+    { id: 'smmeh_tab1', type: 'tab', label: 'SMMeH L08 - pacient ' + cfg.nn, disabled: false, info: 'Flux de pornire L08 (v' + VERSION + '). Netestat pe VM la data versiunii 1.0.' },
+    { id: 'smmeh_tab2', type: 'tab', label: 'Senzor simulat (fara ESP32)', disabled: false, info: 'Activati nodul inject doar daca nu aveti placa ESP32.' },
+    { id: 'smmeh_brk', type: 'mqtt-broker', name: 'mosquitto (gateway SMMeH)', broker: 'mosquitto', port: '1883', clientid: '', autoConnect: true, usetls: false, protocolVersion: '4', keepalive: '60', cleansession: true },
+    { id: 'smmeh_in1', type: 'mqtt in', z: 'smmeh_tab1', name: 'puls ' + cfg.nn, topic: cfg.tPuls, qos: '0', datatype: 'utf8', broker: 'smmeh_brk', nl: false, rap: true, rh: 0, inputs: 0, x: 140, y: 100, wires: [['smmeh_json']] },
+    { id: 'smmeh_json', type: 'json', z: 'smmeh_tab1', name: '', property: 'payload', action: 'obj', pretty: false, x: 310, y: 100, wires: [['smmeh_chg', 'smmeh_sw', 'smmeh_ctx', 'smmeh_dbg1']] },
+    { id: 'smmeh_chg', type: 'change', z: 'smmeh_tab1', name: 'payload = payload.hr', rules: [{ t: 'set', p: 'payload', pt: 'msg', to: 'payload.hr', tot: 'msg' }], x: 530, y: 60, wires: [[]] },
+    { id: 'smmeh_sw', type: 'switch', z: 'smmeh_tab1', name: 'HR > ' + thr, property: 'payload.hr', propertyType: 'msg', rules: [{ t: 'gt', v: thr, vt: 'num' }, { t: 'else' }], checkall: 'false', repair: false, outputs: 2, x: 510, y: 140, wires: [['smmeh_txt'], []] },
+    { id: 'smmeh_txt', type: 'change', z: 'smmeh_tab1', name: 'text alarma', rules: [{ t: 'set', p: 'payload', pt: 'msg', to: '"ALARMA pacient ' + cfg.nn + ': HR " & $string(payload.hr) & " bpm > ' + thr + '"', tot: 'jsonata' }], x: 720, y: 140, wires: [['smmeh_dbg2']] },
+    { id: 'smmeh_ctx', type: 'function', z: 'smmeh_tab1', name: 'ora ultimului puls', func: "flow.set('ultimPuls', Date.now());\nreturn null;", outputs: 1, x: 540, y: 200, wires: [[]] },
+    { id: 'smmeh_inj', type: 'inject', z: 'smmeh_tab1', name: 'la 1 s', props: [{ p: 'payload' }], repeat: '1', crontab: '', once: true, onceDelay: 1, topic: '', payload: '', payloadType: 'date', x: 140, y: 260, wires: [['smmeh_age']] },
+    { id: 'smmeh_age', type: 'function', z: 'smmeh_tab1', name: 'vechime > ' + st + ' s?', func: "const u = flow.get('ultimPuls');\nif (!u) return null;\nconst a = (Date.now() - u) / 1000;\nmsg.payload = a > " + st + " ? 'DATE VECHI (' + a.toFixed(1) + ' s)' : 'date valide (' + a.toFixed(1) + ' s)';\nreturn msg;", outputs: 1, x: 330, y: 260, wires: [['smmeh_dbg3']] },
+    { id: 'smmeh_in2', type: 'mqtt in', z: 'smmeh_tab1', name: 'stare ' + cfg.nn, topic: cfg.tStare, qos: '0', datatype: 'utf8', broker: 'smmeh_brk', nl: false, rap: true, rh: 0, inputs: 0, x: 140, y: 320, wires: [['smmeh_dbg4']] },
+    { id: 'smmeh_dbg1', type: 'debug', z: 'smmeh_tab1', name: 'puls (obiect)', active: true, tosidebar: true, console: false, tostatus: false, complete: 'payload', targetType: 'msg', x: 540, y: 20, wires: [] },
+    { id: 'smmeh_dbg2', type: 'debug', z: 'smmeh_tab1', name: 'alarma', active: true, tosidebar: true, console: false, tostatus: false, complete: 'payload', targetType: 'msg', x: 910, y: 140, wires: [] },
+    { id: 'smmeh_dbg3', type: 'debug', z: 'smmeh_tab1', name: 'vechime', active: true, tosidebar: true, console: false, tostatus: true, complete: 'payload', targetType: 'msg', x: 530, y: 260, wires: [] },
+    { id: 'smmeh_dbg4', type: 'debug', z: 'smmeh_tab1', name: 'stare', active: true, tosidebar: true, console: false, tostatus: true, complete: 'payload', targetType: 'msg', x: 330, y: 320, wires: [] },
+    { id: 'smmeh_sim', type: 'inject', z: 'smmeh_tab2', d: true, name: 'la T_pub = ' + cfg.tpub + ' s', props: [{ p: 'payload' }], repeat: String(cfg.tpub), crontab: '', once: false, onceDelay: 0.1, topic: '', payload: '', payloadType: 'date', x: 150, y: 80, wires: [['smmeh_hr']] },
+    { id: 'smmeh_hr', type: 'function', z: 'smmeh_tab2', name: 'HR(t) N = ' + cfg.n, func: "const t0 = context.get('t0') || Date.now(); context.set('t0', t0);\nconst seq = (context.get('seq') || 0) + 1; context.set('seq', seq);\nconst t = Math.round((Date.now() - t0) / 1000) + " + cfg.tpub + ";\nconst hr = 70 + 0.5 * " + cfg.n + " + 8 * Math.sin(2 * Math.PI * t / 40);\nmsg.payload = JSON.stringify({ seq: seq, t: t, hr: Math.round(hr * 10) / 10, u: 'bpm' });\nreturn msg;", outputs: 1, x: 350, y: 80, wires: [['smmeh_out']] },
+    { id: 'smmeh_out', type: 'mqtt out', z: 'smmeh_tab2', name: cfg.tPuls, topic: cfg.tPuls, qos: '0', retain: 'false', broker: 'smmeh_brk', x: 560, y: 80, wires: [] }
+  ];
+  return JSON.stringify(f, null, 2) + '\n';
+}
+let shownFile = 'compose';
+function showFile(which) {
+  shownFile = which;
+  $('filePreview').textContent = which === 'compose' ? composeText() : which === 'conf' ? confText() : flowsJson();
+}
+
+// ===== FIȘA =====
+function sheetDefs() {
+  return [
+    ['tpk', 'T_pub / K / 1,5·K', '(1)', cfg.tpub + ' / ' + cfg.ka + ' / ' + fmt(1.5 * cfg.ka, 1) + ' s'],
+    ['prag', 'Prag alarmă / prag date vechi', '(3), (5)', fmt(cfg.hrmax, 1) + ' bpm / ' + (3 * cfg.tpub) + ' s'],
+    ['frac', 'Timp în alarmă pe perioadă', '(4)', fmt(100 * alarmWindow().frac, 1) + ' % = ' + fmt(alarmWindow().sec, 1) + ' s'],
+    ['nal', 'Notificări în prima perioadă', '(4)', String(alarmsInPeriod(cfg, 0).length)],
+    ['first', 'Primul puls în Node-RED (t, payload)', '—', ''],
+    ['lh', 'Server localhost: starea mqtt in', '—', ''],
+    ['nojson', 'Fără json: tip payload / alarme', '—', ''],
+    ['wifi', 'Wi-Fi pierdut: date vechi / offline', '(5), (6)', ''],
+    ['vol', 'Container recreat fără volum: ce rămâne', '—', '']
+  ];
+}
+function sheetKey() { return CODE + '-' + VERSION + '-N' + cfg.nn; }
+function buildSheet() {
+  $('sheetid').textContent = 'Fișa ' + sheetKey() + ' — completați coloanele „Simulator” și „Gateway real”.';
+  $('sheetRows').innerHTML = sheetDefs().map(d => '<tr><td>' + esc(d[1]) + '</td><td>' + d[2] + '</td><td>' + esc(d[3]) + '</td>' +
+    '<td><input class="sheetin" data-k="' + d[0] + '_sim" aria-label="' + esc(d[1]) + ' simulator"></td>' +
+    '<td><input class="sheetin" data-k="' + d[0] + '_real" aria-label="' + esc(d[1]) + ' gateway real"></td></tr>').join('');
+  document.querySelectorAll('.sheetin').forEach(i => { i.oninput = saveSheet; });
+  restoreSheet();
+}
+let sheetMem = {};
+function sheetData() { const o = {}; document.querySelectorAll('.sheetin').forEach(i => { o[i.dataset.k] = i.value; }); return o; }
+function saveSheet() { sheetMem[sheetKey()] = sheetData(); try { localStorage.setItem(sheetKey(), JSON.stringify(sheetMem[sheetKey()])); } catch (e) { } }
+function restoreSheet() {
+  let o = sheetMem[sheetKey()];
+  if (!o) { try { o = JSON.parse(localStorage.getItem(sheetKey()) || 'null'); } catch (e) { o = null; } }
+  if (o) document.querySelectorAll('.sheetin').forEach(i => { i.value = typeof o[i.dataset.k] === 'string' ? o[i.dataset.k] : ''; });
+}
+function exportSheet() {
+  save('SMMeH_L08_N' + cfg.nn + '_fisa.json', JSON.stringify({ CODE, VERSION, N: cfg.n, data: new Date().toISOString(), fisa: sheetData() }, null, 2), 'application/json');
+}
+function importSheet(file) {
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const o = JSON.parse(rd.result);
+      if (o.CODE !== CODE) throw new Error('fișierul nu este o fișă ' + CODE);
+      if (o.N !== cfg.n) throw new Error('fișa este pentru N = ' + o.N + ', varianta curentă este N = ' + cfg.n);
+      if (!o.fisa || typeof o.fisa !== 'object') throw new Error('structură greșită');
+      document.querySelectorAll('.sheetin').forEach(i => { i.value = typeof o.fisa[i.dataset.k] === 'string' ? o.fisa[i.dataset.k] : ''; });
+      saveSheet(); $('sheetMsg').textContent = 'Fișa a fost importată.';
+    } catch (e) { $('sheetMsg').textContent = 'Import respins: ' + e.message + '.'; }
+  };
+  rd.readAsText(file);
+}
+
+// ===== EXPORT =====
+function save(name, text, type = 'text/plain;charset=utf-8') {
+  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([text], { type }));
+  a.href = u; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(u), 1000);
+}
+function csv() {
+  const head = ['CODE', 'VERSION', 'N', 'data_ora', 'Tpub_s', 'K_s', 'prag_bpm', 't_s', 'tip', 'topic', 'payload', 'tip_payload', 'hr', 'alarma', 'eveniment'];
+  const when = new Date().toISOString();
+  const base = [CODE, VERSION, cfg.n, when, cfg.tpub, cfg.ka, cfg.hrmax];
+  const rows = [head];
+  for (const r of S.rows) rows.push([...base, fmt(r.t / 1000, 2), 'MESAJ NODE-RED', r.topic, r.payload, r.type, r.hr === '' ? '' : fmt(r.hr, 1), r.alarm ? 'DA' : 'NU', '']);
+  for (const e of S.log) rows.push([...base, fmt(e.t / 1000, 2), 'EVENIMENT', '', '', '', '', '', e.text]);
+  save('SMMeH_L08_N' + cfg.nn + '_SIMULARE.csv', '﻿' + rows.map(r => r.map(x => '"' + String(x).replaceAll('"', '""') + '"').join(';')).join('\r\n'), 'text/csv;charset=utf-8');
+}
+
+// ===== EVENIMENTE =====
+$('variant').onclick = applyVariant;
+$('example').onclick = () => { $('index').value = N_EXEMPLU; applyVariant(); };
+$('play').onclick = () => { playing = !playing; lastFrame = 0; $('play').textContent = playing ? 'Pauză' : 'Continuă'; };
+$('stepSmall').onclick = () => { playing = false; $('play').textContent = 'Continuă'; runTo(S.t + 500); render(); };
+$('step').onclick = () => { playing = false; $('play').textContent = 'Continuă'; runTo(S.t + 5000); render(); };
+$('reset').onclick = reset;
+$('wifi').onclick = () => { cmdWifi(); render(); };
+$('reboot').onclick = () => { cmdReboot(); render(); };
+$('recreate').onclick = () => { cmdRecreate(); render(); };
+$('restoreFlow').onclick = () => { cmdRestore(); render(); };
+$('down').onclick = () => { cmdDown(); render(); };
+$('up').onclick = () => { cmdUp(); render(); };
+$('server').onchange = () => { logS('Nodul de configurare: server = ' + $('server').value + ' (Deploy).'); S.nr.retryAt = Math.min(S.nr.retryAt, S.t + 300); render(); };
+$('conf').onchange = () => { logS('mosquitto.conf schimbat; se aplică la „Resetează” sau după docker compose down / up -d.'); render(); };
+$('useJson').onchange = () => { logS('Nodul json ' + ($('useJson').checked ? 'adăugat în flux' : 'scos din flux') + ' (Deploy).', $('useJson').checked ? '' : 'warn'); render(); };
+$('useVolume').onchange = () => { logS('/data ' + ($('useVolume').checked ? 'montat pe volumul node-red-data' : 'NU mai este pe volum') + ' (contează la următoarea recreare a containerului).'); render(); };
+$('csv').onclick = csv;
+$('print').onclick = () => window.print();
+$('dlCompose').onclick = () => { showFile('compose'); save('docker-compose.yml', composeText()); };
+$('dlConf').onclick = () => { showFile('conf'); save('mosquitto.conf', confText()); };
+$('dlFlows').onclick = () => { showFile('flows'); save('SMMeH_L08_N' + cfg.nn + '_flows.json', flowsJson(), 'application/json'); };
+$('sheetJson').onclick = exportSheet;
+$('sheetImport').onchange = e => { if (e.target.files[0]) importSheet(e.target.files[0]); e.target.value = ''; };
+$('sheetClear').onclick = () => { document.querySelectorAll('.sheetin').forEach(i => { i.value = ''; }); saveSheet(); };
+window.addEventListener('resize', render);
+
+function frame(now) {
+  if (playing) {
+    if (lastFrame) {
+      const dt = Math.min(now - lastFrame, 200) * Number($('speed').value);
+      acc += dt;
+      if (acc >= DT) { runTo(S.t + Math.floor(acc / DT) * DT); acc %= DT; render(); }
+    }
+    lastFrame = now;
+  } else { lastFrame = 0; acc = 0; render(); }
+  requestAnimationFrame(frame);
+}
+
+applyVariant();
+requestAnimationFrame(frame);
+window.SMMeH = { variant, alarmWindow, alarmsInPeriod, simulateScenario, flowsJson, composeText, state: () => S, config: () => cfg, runTo, step,
+  cmd: { cmdWifi, cmdReboot, cmdRecreate, cmdRestore, cmdDown, cmdUp } };
+</script>
+<div id="licenta-cc-by-nc-nd" style="clear:both;margin:24px auto 12px;padding:8px 12px;max-width:1100px;font:12px/1.5 system-ui,Arial,sans-serif;color:#666;text-align:center;opacity:.9">© 2026 Florin-Ciprian Argatu · UPB · FIE · DMAECS · Licență <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/" rel="license" style="color:inherit">CC BY-NC-ND 4.0</a> · Utilizare necomercială, fără versiuni modificate, cu citarea autorului.</div>
+</body>
+</html>
