@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMMeH · L09 · Stocarea și interogarea pulsului în InfluxDB</title>
+<style>
+:root {
+  --v: #0e7490; --p: #ecfeff; --teal: #be185d; --line: #cfe4e8;
+  --adv: #7c3aed; --ok: #26713c; --old: #996d00; --bad: #ad2424;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: #000; font: 16px/1.65 system-ui, Arial, sans-serif; }
+main { max-width: 1160px; margin: auto; padding: 30px 24px 65px; }
+h1 { font-size: clamp(28px, 4vw, 43px); line-height: 1.17; margin: 14px 0; }
+h2 { font-size: 25px; margin: 0 0 16px; }
+h3 { font-size: 19px; }
+header { padding: 28px 0; border-bottom: 3px solid var(--v); }
+.eyebrow { font-size: 13px; font-weight: 750; letter-spacing: .08em; }
+.lead { max-width: 850px; font-size: 18px; }
+nav { display: flex; gap: 10px; flex-wrap: wrap; margin: 22px 0; }
+nav a { padding: 7px 12px; background: var(--p); text-decoration: none; border-radius: 7px; color: #000; }
+section { padding: 28px 0; border-bottom: 1px solid var(--line); scroll-margin-top: 15px; }
+.note { padding: 14px 18px; background: var(--p); border-radius: 10px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.controlgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+label { display: block; font-size: 14px; font-weight: 650; }
+label.inline { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+label.inline input { width: auto; display: inline; }
+input, select { display: block; width: 100%; padding: 10px; border: 1px solid #aaa; border-radius: 6px; background: white; font: inherit; }
+button { font: 600 14px system-ui; padding: 11px 15px; background: var(--p); border: 1px solid var(--v); border-radius: 7px; cursor: pointer; color: #000; }
+button:hover { background: #cffafe; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+button[aria-pressed=true] { border-width: 3px; background: #eee; }
+.buttons { display: flex; gap: 10px; flex-wrap: wrap; margin: 18px 0; align-items: end; }
+.muted { font-size: 14px; }
+.card { padding: 18px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 20px 0; }
+.metric { padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
+.metric b { display: block; font-size: 21px; }
+.diagram { position: relative; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 50px; padding: 30px 15px; background: var(--p); border-radius: 12px; margin: 20px 0; }
+.node { position: relative; z-index: 2; background: #fff; border: 2px solid var(--v); padding: 18px; border-radius: 12px; text-align: center; }
+.node.rx { border-color: var(--teal); }
+.node.gw { border-style: dashed; border-color: #777; }
+.node strong { display: block; font-size: 20px; }
+.node small { display: block; }
+.linkline { position: absolute; height: 3px; background: var(--v); left: 20%; right: 20%; top: 50%; }
+.linkline.cut { background: repeating-linear-gradient(90deg, var(--bad) 0 10px, transparent 10px 18px); }
+.packet { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--v); top: calc(50% - 6px); left: 22%; animation: travel .7s linear forwards; z-index: 3; }
+.packet.adv { background: var(--adv); border-radius: 2px; }
+@keyframes travel { to { left: 48%; } }
+.badge { display: inline-block; font-size: 15px; font-weight: 700; padding: 6px 10px; border-radius: 6px; background: #eee; }
+.good { background: #e1f3e5; border: 1px solid var(--ok); }
+.old { background: #fff0cc; border: 1px solid var(--old); }
+.bad { background: #ffe3e3; border: 1px solid var(--bad); }
+.chart { width: 100%; height: 285px; display: block; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.chart.radio { height: 170px; }
+.tablewrap { overflow: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 12px 0; }
+th, td { border: 1px solid #d9d9d9; padding: 9px; text-align: left; }
+th { background: var(--p); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f7f7f7; padding: 15px; border: 1px solid #ddd; font: 14px/1.55 ui-monospace, Consolas, monospace; }
+.bytes { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.byte { font: 700 20px ui-monospace, Consolas, monospace; padding: 8px 12px; border: 2px solid var(--v); border-radius: 8px; background: #fff; text-align: center; }
+.byte small { display: block; font: 12px system-ui; }
+.byte.f { border-color: var(--adv); }
+.byte.h { border-color: var(--teal); }
+details { margin: 12px 0; border: 1px solid var(--line); padding: 14px; border-radius: 8px; }
+summary { cursor: pointer; font-weight: 700; }
+.formula { text-align: center; margin: 15px 0; font-family: Georgia, serif; font-size: 18px; }
+.formula span { float: right; font-size: 14px; }
+.log { height: 165px; overflow: auto; font: 13px/1.6 ui-monospace, monospace; background: #fafafa; padding: 12px; border: 1px solid var(--line); }
+.steps li { margin-bottom: 12px; }
+.printsheet { display: none; }
+footer { padding-top: 25px; font-size: 13px; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .grid { grid-template-columns: 1fr; }
+  .controlgrid, .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .diagram { gap: 12px; padding: 18px 5px; }
+  .node { padding: 9px; font-size: 13px; }
+  .node strong { font-size: 15px; }
+  main { padding: 15px; }
+  .chart { height: 250px; }
+}
+@media print {
+  nav, .buttons, .log, details, .noprint { display: none !important; }
+  main { max-width: none; padding: 0; font-size: 11pt; }
+  header { padding: 10px 0; }
+  h1 { font-size: 22pt; }
+  .printsheet { display: block; }
+  .card, .diagram, .metrics { break-inside: avoid; }
+  .chart { height: 200px; }
+  footer { font-size: 9pt; }
+}
+@media (prefers-reduced-motion: reduce) { .packet { animation: none; display: none; } }
+.diagram3 { display: grid; grid-template-columns: 1fr 1.1fr 1fr; gap: 26px; padding: 24px 15px; background: var(--p); border-radius: 12px; margin: 20px 0; align-items: center; }
+.diagram3 .col { display: grid; gap: 14px; }
+.diagram3 .col.mid { grid-template-columns: 1fr; position: relative; }
+.node.broker { border-color: #b45309; background: #fff7ed; }
+.wire { position: relative; height: 4px; background: var(--v); border-radius: 2px; }
+.wire.cut { background: repeating-linear-gradient(90deg, var(--bad) 0 10px, transparent 10px 18px); }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 0.93em; }
+.controlgrid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; }
+.card label { margin-top: 8px; }
+.filebtn { display: inline-block; font: 600 14px system-ui; padding: 11px 15px; background: var(--p); border: 1px solid var(--v); border-radius: 7px; cursor: pointer; }
+.filebtn input { display: none; }
+.sheetin { padding: 6px; font-size: 14px; }
+.dot { position: absolute; top: -6px; left: 0; width: 15px; height: 15px; border-radius: 50%; background: var(--v); animation: slide .6s linear forwards; }
+.dot.w { background: var(--bad); }
+@keyframes slide { to { left: calc(100% - 15px); } }
+@media (prefers-reduced-motion: reduce) { .dot { display: none; } }
+@media (max-width: 760px) { .diagram3 { grid-template-columns: 1fr; } }
+@media print { .sheetin { border: none; border-bottom: 1px solid #999; } }
+/* L08 – fluxul Node-RED */
+.flowwrap { display: grid; grid-template-columns: 1fr 1fr 2.6fr 1fr; gap: 18px; align-items: center; margin: 18px 0; position: relative; }
+.fcol { position: relative; }
+.fcol:not(:last-child)::after { content: "→"; position: absolute; right: -15px; top: 50%; transform: translateY(-50%); font-size: 22px; color: var(--v); font-weight: 800; }
+.nrbox { border: 2px solid #8f0000; border-radius: 12px; padding: 10px; background: #fff5f5; }
+.nrtitle { font-weight: 750; font-size: 14px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.flowgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fn { position: relative; border: 1.5px solid #999; border-radius: 8px; padding: 6px 8px; background: #fff; font-size: 13px; line-height: 1.3; transition: box-shadow .15s, background .15s; }
+.fn b { display: block; }
+.fn small { display: block; color: #333; font-family: ui-monospace, monospace; font-size: 11.5px; word-break: break-all; }
+.fn i { position: absolute; top: 4px; right: 6px; font-style: normal; font-size: 11px; color: #555; }
+.fn.mq { border-color: #6b21a8; background: #faf5ff; }
+.fn.js { border-color: #b45309; background: #fff7ed; }
+.fn.ch { border-color: #0e7490; background: #ecfeff; }
+.fn.sw { border-color: #be185d; background: #fdf2f8; }
+.fn.ij { border-color: #555; background: #f5f5f5; }
+.fn.flash { box-shadow: 0 0 0 3px #facc15; background: #fef9c3; }
+.fn.off { opacity: .35; }
+.node.ui { border-color: #26713c; background: #f0fdf4; }
+.node b { display: block; font-size: 22px; margin: 4px 0; }
+.badge.ok { background: #dcfce7; color: #14532d; }
+.badge.warn { background: #fef3c7; color: #78350f; }
+.badge.bad { background: #ffe3e3; color: #7f1d1d; }
+.log div.bad { color: var(--bad); background: none; border: 0; }
+.log div.warn { color: var(--old); }
+.log div.alarm { color: #fff; background: var(--bad); padding: 0 4px; }
+.mono { font-family: ui-monospace, monospace; font-size: 12.5px; word-break: break-all; }
+pre.file { max-height: 320px; overflow: auto; background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; font-size: 12.5px; }
+@media (max-width: 860px) {
+  .flowwrap { grid-template-columns: 1fr; }
+  .fcol:not(:last-child)::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -20px; transform: none; }
+  .flowgrid { grid-template-columns: repeat(2, 1fr); }
+}
+/* L09 – InfluxDB */
+.lp { font: 15px/1.7 ui-monospace, Consolas, monospace; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fafafa; overflow-wrap: anywhere; }
+.lp .m { background: #ecfeff; border-bottom: 3px solid #0e7490; }
+.lp .t { background: #f5f3ff; border-bottom: 3px solid #6d28d9; }
+.lp .f { background: #fff7ed; border-bottom: 3px solid #b45309; }
+.lp .ts { background: #f0fdf4; border-bottom: 3px solid #15803d; }
+.lp .err { background: #ffe3e3; border-bottom: 3px solid var(--bad); }
+.pipe { display: grid; grid-template-columns: repeat(5, 1fr); gap: 26px; margin: 20px 0; padding: 22px 14px; background: var(--p); border-radius: 12px; }
+.pipe .node { padding: 12px; }
+.pipe .node strong { font-size: 17px; }
+.pipe .node.db { border-color: #b45309; background: #fff7ed; }
+.pipe .node.nr { border-color: #6d28d9; background: #f5f3ff; }
+.pipe .node.gf { border-color: #15803d; background: #f0fdf4; }
+.pipe .node.bad { border-color: var(--bad); background: #ffe3e3; border-style: dashed; }
+.pipe .fcol { position: relative; }
+.pipe .fcol:not(:last-child)::after { content: "→"; position: absolute; right: -21px; top: 50%; transform: translateY(-50%); font-size: 22px; color: var(--v); font-weight: 800; }
+.pipe .node.flash { box-shadow: 0 0 0 4px #facc15; }
+.hl td { background: #fff0cc; }
+.over td { background: #ffe3e3; }
+td.num, th.num { text-align: right; }
+.sheet td input { width: 100%; padding: 6px; }
+.ok { color: var(--ok); font-weight: 700; }
+.ko { color: var(--bad); font-weight: 700; }
+@media (max-width: 760px) { .pipe { grid-template-columns: 1fr; } .pipe .fcol:not(:last-child)::after { content: "↓"; right: 50%; top: auto; bottom: -24px; } }
+</style>
+<meta name="author" content="Florin-Ciprian Argatu">
+<meta name="copyright" content="© 2026 Florin-Ciprian Argatu · UPB · FIE · DMAECS · Licență CC BY-NC-ND 4.0">
+</head>
+<body>
+<main>
+<header>
+  <div class="eyebrow">SMMeH · L09 · MASTERAT TIMM · ÎNSOȚEȘTE CURSUL C09</div>
+  <h1>Stocarea și interogarea pulsului în InfluxDB</h1>
+  <p class="lead">Pulsul pacientului N din L07–L08 nu mai dispare după afișare: Node-RED îl transformă în puncte InfluxDB (măsurătoare, etichete, câmpuri, marcă de timp), baza de date le păstrează, interogările le rezumă pe ferestre, iar retenția decide cât rămân.</p>
+  <p class="muted">Sisteme de măsurare și monitorizare e-health folosind tehnologii IoT · Florin Ciprian Argatu</p>
+  <p class="note muted"><b>Laborator virtual — puls SIMULAT, bază de date SIMULATĂ.</b> Acest fișier nu instalează nimic și nu deschide nicio conexiune de rețea. Regulile protocolului de linie, ale interogării pe ferestre și ale retenției sunt modelate după documentația InfluxDB v2. Gateway-ul real se pornește separat, cu Docker (secțiunea 8). Valorile nu sunt măsurări fiziologice și nu se folosesc pentru decizii clinice.</p>
+</header>
+<nav class="noprint" aria-label="Secțiuni">
+  <a href="#s1">1. Sistem</a><a href="#s2">2. Varianta N</a><a href="#s3">3. Scriere</a><a href="#s4">4. Protocolul de linie</a><a href="#s5">5. Interogare</a><a href="#s6">6. Retenție</a><a href="#s7">7. Fișă</a><a href="#s8">8. Gateway real</a>
+</nav>
+
+<section id="s1">
+  <h2>1. Drumul pulsului până în baza de date</h2>
+  <p>Senzorul publică pulsul în JSON pe <span class="mono" id="tTopic1">smmeh/pat07/puls</span>. Node-RED se abonează, un nod <i>function</i> construiește punctul (etichetele din topic, câmpurile din JSON, marca de timp), iar nodul <i>influxdb out</i> îl scrie în bucket-ul <span class="mono">smmeh_raw</span> prin API-ul HTTP. Grafana citește din InfluxDB.</p>
+  <div class="pipe" aria-label="ESP32, Mosquitto, Node-RED, InfluxDB, Grafana">
+    <div class="fcol"><div class="node" id="nEsp"><strong>ESP32</strong><small id="nEspS">pat07 · la 2 s</small></div></div>
+    <div class="fcol"><div class="node broker" id="nMq"><strong>Mosquitto</strong><small>:1883</small></div></div>
+    <div class="fcol"><div class="node nr" id="nNr"><strong>Node-RED</strong><small>function → influxdb out</small></div></div>
+    <div class="fcol"><div class="node db" id="nDb"><strong>InfluxDB</strong><small id="nDbS">smmeh_raw · 0 puncte</small></div></div>
+    <div class="fcol"><div class="node gf" id="nGf"><strong>Grafana</strong><small>citire · :3000</small></div></div>
+  </div>
+</section>
+
+<section id="s2">
+  <h2>2. Fișa individuală după indicele N</h2>
+  <p>N este numărul vostru din lista grupei (același ca în L07–L08). Aceeași valoare N dă întotdeauna aceleași date.</p>
+  <div class="controlgrid">
+    <label>Indice N (1–42)<input id="nIn" type="number" min="1" max="42" step="1" value="7"></label>
+    <label>Pacient (etichetă)<input id="vPac" readonly></label>
+    <label>Topic puls<input id="vTopic" readonly></label>
+    <label>Cod variantă<input id="vCode" readonly></label>
+  </div>
+  <div class="buttons noprint"><button id="btnApply">Aplică varianta N și resetează</button><button id="btnEx">Exemplul N = 7</button><button onclick="window.print()">Tipărește fișa</button></div>
+  <div id="vErr" class="ko" role="alert"></div>
+  <div class="tablewrap"><table id="vTable"></table></div>
+  <p class="muted">Reguli (aceleași ca în L08): T<sub>pub</sub> = 1 + N mod 3 s; HR(t) = 70 + 0,5·N + 8·sin(2πt/40) bpm, rotunjit la 0,1; prag = 76 + 0,5·N bpm. Noi în L09: fereastra de agregare every = 5·T<sub>pub</sub>; retenția bucket-ului brut = 3 + N mod 5 zile. Primul mesaj pleacă la t = T<sub>pub</sub> după 9.12.2026 18:00:00 (ora României) = 16:00:00 UTC = 1 796 832 000 s.</p>
+</section>
+
+<section id="s3">
+  <h2>3. Simulatorul scrierii: Node-RED → InfluxDB</h2>
+  <div class="grid">
+    <div class="card">
+      <h3 style="margin-top:0">Schema punctului</h3>
+      <label class="inline"><input type="checkbox" id="sTagPac" checked> eticheta <span class="mono">pacient</span></label>
+      <label class="inline"><input type="checkbox" id="sTagSen" checked> eticheta <span class="mono">senzor=esp32</span></label>
+      <label class="inline"><input type="checkbox" id="sTagHr"> <span class="mono">hr</span> pus ca etichetă (greșit)</label>
+      <label class="inline"><input type="checkbox" id="sTagSeq"> <span class="mono">seq</span> pus ca etichetă (greșit)</label>
+      <label>Precizia cererii de scriere<select id="sPrec"><option value="s">precision=s (marca în secunde)</option><option value="ns">implicit ns (marca rămâne în secunde – greșit)</option></select></label>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Configurarea nodului influxdb out</h3>
+      <label>URL<select id="sUrl"><option value="influxdb">http://influxdb:8086 (numele serviciului)</option><option value="localhost">http://localhost:8086</option></select></label>
+      <label>Token<select id="sTok"><option value="w">scriere în smmeh_raw</option><option value="r">doar citire</option></select></label>
+      <label class="inline"><input type="checkbox" id="sSeqF"> un mesaj trimite <span class="mono">seq</span> fără sufixul i (float)</label>
+    </div>
+  </div>
+  <div class="buttons noprint">
+    <button id="bPlay">Pornește</button><button id="bStep">+1 mesaj</button><button id="bReset">Resetează</button>
+    <label>Viteză<select id="bSpeed"><option value="1">1×</option><option value="4" selected>4×</option><option value="10">10×</option></select></label>
+    <button id="bDup">ESP32 retrimite ultimul mesaj</button>
+  </div>
+  <div class="metrics">
+    <div class="metric">Timp model<b id="mT">0 s</b></div>
+    <div class="metric">Puncte în smmeh_raw<b id="mPts">0</b></div>
+    <div class="metric">Serii (acest pacient)<b id="mSer">0</b></div>
+    <div class="metric">Scrieri respinse<b id="mRej">0</b></div>
+  </div>
+  <h3>Ultima linie trimisă de Node-RED (protocolul de linie)</h3>
+  <div class="lp" id="lastLine">—</div>
+  <div class="tablewrap"><table><thead><tr><th>_time (UTC)</th><th>_measurement</th><th>etichete</th><th>câmpuri</th><th>stare scriere</th></tr></thead><tbody id="dbRows"></tbody></table></div>
+  <div class="log" id="log" aria-live="polite"></div>
+  <p class="muted">Seriile se numără ca în InfluxDB: măsurătoare + setul de etichete. Cu <span class="mono">hr</span> sau <span class="mono">seq</span> ca etichete, fiecare valoare nouă creează o serie nouă. Estimare pentru un salon de 30 de pacienți: <b id="mSer30">—</b> serii.</p>
+</section>
+
+<section id="s4">
+  <h2>4. Verificatorul protocolului de linie</h2>
+  <p>Scrieți linia pentru primul mesaj al variantei voastre (precizie s) și verificați-o. Verificatorul aplică regulile din documentația InfluxDB v2: primul spațiu neprotejat separă etichetele de câmpuri, al doilea separă câmpurile de marca de timp; întregii au sufixul <span class="mono">i</span>; textul stă între ghilimele duble.</p>
+  <label for="lpIn">Linia voastră</label>
+  <input id="lpIn" class="mono" value="puls,pacient=pat07,senzor=esp32 hr=73.5,seq=1i 1796832002" spellcheck="false">
+  <div class="buttons noprint"><button id="lpCheck">Verifică linia</button><button id="lpFill">Pune linia primului mesaj al variantei</button></div>
+  <div class="lp" id="lpOut">—</div>
+  <div id="lpMsg" role="status"></div>
+</section>
+
+<section id="s5">
+  <h2>5. Interogarea pe ferestre: Flux și SQL</h2>
+  <div class="controlgrid">
+    <label>Funcția (fn)<select id="qFn"><option value="mean">mean</option><option value="max">max</option><option value="min">min</option><option value="count">count</option></select></label>
+    <label>Fereastra (every)<select id="qEvery"></select></label>
+    <label>Intervalul<select id="qRange"><option value="60">primele 60 s</option><option value="120" selected>primele 120 s</option></select></label>
+    <label>Marca afișată<select id="qTs"><option value="stop">Flux: sfârșitul ferestrei (_stop)</option><option value="start">SQL date_bin: începutul ferestrei</option></select></label>
+  </div>
+  <div class="grid">
+    <pre id="qFlux"></pre>
+    <pre id="qSql"></pre>
+  </div>
+  <canvas class="chart" id="qChart" aria-label="Pulsul brut și rezultatul agregării"></canvas>
+  <p class="muted">Turcoaz: punctele brute. Mov: rezultatul pe ferestre, desenat la marca aleasă. Linia roșie punctată: pragul de alarmă. Rândurile portocalii din tabel: ferestre în care max depășește pragul, dar media nu.</p>
+  <div class="tablewrap"><table><thead><tr><th>_start</th><th>_stop</th><th class="num">n</th><th class="num">rezultat</th><th class="num">max</th><th>marca Flux</th><th>marca SQL</th></tr></thead><tbody id="qRows"></tbody></table></div>
+</section>
+
+<section id="s6">
+  <h2>6. Retenție și eșantionare redusă</h2>
+  <div class="controlgrid">
+    <label>Retenția smmeh_raw (zile)<input id="rRaw" type="number" min="1" max="365" step="1"></label>
+    <label>Durata grupului de shard-uri<select id="rShard"><option value="0.041667">1 h</option><option value="1" selected>1 zi</option><option value="7">7 zile</option></select></label>
+    <label>Eșantionare redusă<select id="rDown"><option value="1" selected>task: medie pe 1 min în smmeh_1m</option><option value="0">fără</option></select></label>
+    <label>Retenția smmeh_1m (zile)<input id="r1m" type="number" min="1" max="3650" step="1" value="365"></label>
+  </div>
+  <div class="metrics">
+    <div class="metric">Puncte brute pe zi<b id="rDay">—</b></div>
+    <div class="metric">Puncte păstrate brut<b id="rKeptRaw">—</b></div>
+    <div class="metric">Puncte păstrate 1 min<b id="rKept1m">—</b></div>
+    <div class="metric">Total păstrat<b id="rTot">—</b></div>
+  </div>
+  <canvas class="chart radio" id="rChart" aria-label="Grupurile de shard-uri și limita retenției"></canvas>
+  <p id="rTxt"></p>
+  <p class="muted">Reguli din documentația InfluxDB v2: retenția unui bucket este infinită sau de cel puțin 1 h; serviciul de retenție rulează implicit la 30 de minute și șterge grupuri întregi de shard-uri, doar după ce tot intervalul grupului a ieșit din retenție. Datele stau deci între retenție și retenție + durata grupului.</p>
+</section>
+
+<section id="s7">
+  <h2>7. Fișa de lucru</h2>
+  <p>Completați coloana „Calculul vostru” înainte de a apăsa „Verifică”. Valoarea din aplicație apare după verificare.</p>
+  <div class="controlgrid two"><label>Nume și prenume<input id="fName"></label><label>Grupa<input id="fGroup"></label></div>
+  <div class="tablewrap"><table class="sheet"><thead><tr><th>Mărimea</th><th>Calculul vostru</th><th>Aplicație</th><th>Stare</th></tr></thead><tbody id="fRows"></tbody></table></div>
+  <label for="fConcl">Concluzii (de ce pulsul e câmp și pacientul etichetă; de ce media pe fereastră nu ajunge pentru alarme; ce retenție ați alege și de ce)</label>
+  <textarea id="fConcl" rows="5" style="width:100%;font:inherit;padding:10px"></textarea>
+  <div class="buttons noprint"><button id="fCheck">Verifică</button><button id="fJson">Export JSON</button><label class="filebtn">Import JSON<input type="file" id="fImp" accept="application/json"></label><button id="fCsv">Export CSV</button><button onclick="window.print()">Tipărește / PDF</button></div>
+  <div id="fMsg" role="status"></div>
+</section>
+
+<section id="s8">
+  <h2>8. Gateway-ul real (varianta A, Docker)</h2>
+  <p>La stiva din L08 se adaugă două servicii în <span class="mono">docker-compose.yml</span> (după documentația InfluxDB v2 și Grafana; fișierul se verifică pe VM înainte de laborator):</p>
+<pre>  influxdb:
+    image: influxdb:2
+    ports:
+      - "8086:8086"
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_ORG: smmeh
+      DOCKER_INFLUXDB_INIT_BUCKET: smmeh_raw
+      DOCKER_INFLUXDB_INIT_USERNAME_FILE: /run/secrets/influx-user
+      DOCKER_INFLUXDB_INIT_PASSWORD_FILE: /run/secrets/influx-pass
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN_FILE: /run/secrets/influx-token
+    secrets: [influx-user, influx-pass, influx-token]
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - influxdb-config:/etc/influxdb2
+  grafana:
+    image: grafana/grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana</pre>
+  <p>În Node-RED se instalează pachetul <span class="mono">node-red-contrib-influxdb</span>; nodul de configurare: Version 2.0, URL <span class="mono">http://influxdb:8086</span>, organizația <span class="mono">smmeh</span>, bucket-ul <span class="mono">smmeh_raw</span>, un token cu drept de scriere. Funcția care pregătește punctul:</p>
+<pre>const pacient = msg.topic.split("/")[1];
+const p = msg.payload;
+if (typeof p.hr !== "number") return null;
+msg.payload = [
+  { hr: p.hr, seq: Math.round(p.seq), time: new Date() },
+  { pacient: pacient, senzor: "esp32" }
+];
+return msg;</pre>
+  <details><summary>Surse</summary>
+    <ol>
+      <li>InfluxData, InfluxDB OSS v2 Documentation – Line protocol; Data elements; Data retention; Downsample data; Write data with the InfluxDB API; Install InfluxDB with Docker Compose (docs.influxdata.com/influxdb/v2).</li>
+      <li>InfluxData, Flux – aggregateWindow() (docs.influxdata.com/flux/v0); InfluxDB 3 Core – date_bin (docs.influxdata.com/influxdb3/core).</li>
+      <li>node-red-contrib-influxdb (flows.nodered.org/node/node-red-contrib-influxdb); Grafana – Run Grafana Docker image (grafana.com/docs).</li>
+      <li>Noprianto, Wijayaningrum, Wakhidah, Monitoring Development Board based on InfluxDB and Grafana, Telematika 20(1), 2023, doi:10.31515/telematika.v20i1.7643.</li>
+      <li>SMMeH C09 „Stocarea datelor e-health în baze de date de serii de timp”; L07, L08.</li>
+    </ol>
+  </details>
+</section>
+<footer>F. C. Argatu · SMMeH · 2026–2027 · SMMeH_L09_InfluxDB_Puls_v1.0 · Aplicația nu transmite note și nu identifică studentul.</footer>
+</main>
+<script>
+'use strict';
+const VERSION = '1.0', CODE = 'SMMeH-L09', N_MIN = 1, N_MAX = 42, N_EXEMPLU = 7;
+const T0 = 1796832000; // 9.12.2026 16:00:00 UTC = 18:00 ora României
+const SIM_END = 120;
+const $ = id => document.getElementById(id);
+const pad2 = n => String(n).padStart(2, '0');
+function fmt(v, d = 2) { if (v === null || v === undefined || !isFinite(v)) return '—'; const k = 10 ** d; return (Math.round((Number(v) + Math.sign(v) * 1e-9) * k) / k).toFixed(d).replace('.', ','); }
+function fint(v) { return String(Math.round(Number(v))).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function iso(sec) { return new Date(sec * 1000).toISOString().replace('.000Z', 'Z'); }
+
+// ===== varianta =====
+function variant(n) { const nn = pad2(n), tpub = 1 + n % 3; return { n, nn, tpub, hr0: 70 + 0.5 * n, prag: 76 + 0.5 * n, every: 5 * tpub, retRaw: 3 + n % 5, pac: 'pat' + nn, topic: 'smmeh/pat' + nn + '/puls' }; }
+function hrAt(t) { return Math.round((V.hr0 + 8 * Math.sin(2 * Math.PI * t / 40)) * 10) / 10; }
+function msgs(upto) { const a = []; for (let k = 1; k * V.tpub <= upto; k++) a.push({ seq: k, t: k * V.tpub, hr: hrAt(k * V.tpub) }); return a; }
+function lineOf(m, o = {}) {
+  const tags = [];
+  if (S.tagPac) tags.push('pacient=' + V.pac);
+  if (S.tagSen) tags.push('senzor=esp32');
+  if (S.tagHr) tags.push('hr=' + m.hr.toFixed(1));
+  if (S.tagSeq) tags.push('seq=' + m.seq);
+  const f = []; if (!S.tagHr) f.push('hr=' + m.hr.toFixed(1)); if (!S.tagSeq) f.push('seq=' + m.seq + (o.seqFloat ? '' : 'i'));
+  return { meas: 'puls', tags, fields: f, ts: T0 + m.t };
+}
+function lineStr(l) { return l.meas + (l.tags.length ? ',' + l.tags.join(',') : '') + ' ' + l.fields.join(',') + ' ' + l.ts; }
+function lineHtml(l) { return '<span class="m">' + esc(l.meas) + '</span>' + (l.tags.length ? '<span class="t">,' + esc(l.tags.join(',')) + '</span>' : '') + ' <span class="f">' + esc(l.fields.join(',')) + '</span> <span class="ts">' + l.ts + '</span>'; }
+
+let V = variant(N_EXEMPLU);
+const S = { tagPac: true, tagSen: true, tagHr: false, tagSeq: false, prec: 's', url: 'influxdb', tok: 'w', seqF: false };
+let sim = null, timer = null;
+function resetSim() { sim = { t: 0, k: 0, db: new Map(), rows: [], rej: 0, series: new Set(), seqType: null, floatDone: false }; if (timer) { clearInterval(timer); timer = null; $('bPlay').textContent = 'Pornește'; } $('log').innerHTML = ''; renderSim(); }
+function log(m, cls = '') { const d = document.createElement('div'); d.className = cls; d.textContent = '[' + String(sim.t).padStart(4) + ' s] ' + m; $('log').prepend(d); }
+function flash(id) { const e = $(id); e.classList.add('flash'); setTimeout(() => e.classList.remove('flash'), 300); }
+function writePoint(m, dup = false) {
+  const seqFloat = S.seqF && !sim.floatDone && m.seq === 3;
+  const l = lineOf(m, { seqFloat }); const str = lineStr(l);
+  $('lastLine').innerHTML = lineHtml(l);
+  flash('nEsp'); flash('nMq'); flash('nNr');
+  let st = 'scris', cls = '';
+  if (S.url === 'localhost') { st = 'respins: conexiune refuzată (localhost = containerul Node-RED)'; cls = 'bad'; }
+  else if (S.tok === 'r') { st = 'respins: 401 – token fără drept de scriere'; cls = 'bad'; }
+  else if (!S.tagSeq) {
+    const ty = seqFloat ? 'float' : 'integer';
+    if (sim.seqType && sim.seqType !== ty) { st = 'respins: conflict de tip la câmpul seq (' + ty + ' ≠ ' + sim.seqType + ')'; cls = 'bad'; }
+    else sim.seqType = sim.seqType || ty;
+  }
+  if (seqFloat) sim.floatDone = true;
+  if (cls === 'bad') { sim.rej++; log(st + ' · ' + str, 'bad'); sim.rows.unshift({ t: l.ts, l, st, bad: true }); }
+  else {
+    const tsSec = S.prec === 's' ? l.ts : l.ts / 1e9;
+    const key = l.meas + ',' + l.tags.join(',') + '@' + tsSec;
+    const isNew = !sim.db.has(key);
+    sim.db.set(key, { t: tsSec, l });
+    sim.series.add(l.meas + ',' + l.tags.join(','));
+    st = isNew ? (S.prec === 's' ? 'scris' : 'scris la ' + iso(tsSec) + ' – ora greșită!') : 'același punct: câmpurile se unesc, nu apare un punct nou';
+    if (S.prec !== 's') cls = 'warn';
+    flash('nDb');
+    log((dup ? 'retrimis · ' : '') + st + ' · ' + str, cls);
+    sim.rows.unshift({ t: tsSec, l, st, bad: false, warn: S.prec !== 's' });
+  }
+  sim.rows = sim.rows.slice(0, 10);
+}
+function stepSim() { if (sim.t >= SIM_END) { stop(); return; } sim.t += 1; if (sim.t % V.tpub === 0) { sim.k++; writePoint({ seq: sim.k, t: sim.t, hr: hrAt(sim.t) }); } renderSim(); }
+function stop() { if (timer) clearInterval(timer); timer = null; $('bPlay').textContent = 'Pornește'; }
+function renderSim() {
+  $('mT').textContent = sim.t + ' s'; $('mPts').textContent = sim.db.size; $('mSer').textContent = sim.series.size; $('mRej').textContent = sim.rej;
+  $('nDbS').textContent = 'smmeh_raw · ' + sim.db.size + ' puncte';
+  const bad = S.url === 'localhost' || S.tok === 'r'; $('nDb').classList.toggle('bad', bad);
+  const per = sim.series.size || 1; const msgsN = Math.max(1, sim.k);
+  let s30 = 30; if (S.tagSeq) s30 = 30 * msgsN; else if (S.tagHr) s30 = 30 * Math.max(1, sim.series.size); $('mSer30').textContent = fint(s30) + (S.tagSeq || S.tagHr ? ' și crește cu fiecare mesaj nou' : '');
+  $('dbRows').innerHTML = sim.rows.map(r => '<tr class="' + (r.bad ? 'over' : r.warn ? 'hl' : '') + '"><td class="mono">' + (r.bad ? '—' : iso(r.t)) + '</td><td>' + esc(r.l.meas) + '</td><td class="mono">' + esc(r.l.tags.join(', ')) + '</td><td class="mono">' + esc(r.l.fields.join(', ')) + '</td><td>' + esc(r.st) + '</td></tr>').join('') || '<tr><td colspan="5">Apăsați „Pornește” sau „+1 mesaj”.</td></tr>';
+}
+
+// ===== protocolul de linie: verificator =====
+function splitUnescaped(s, ch) { const out = []; let cur = '', q = false; for (let i = 0; i < s.length; i++) { const c = s[i]; if (c === '\\' && i + 1 < s.length) { cur += c + s[i + 1]; i++; continue; } if (c === '"') q = !q; if (c === ch && !q) { out.push(cur); cur = ''; continue; } cur += c; } out.push(cur); return out; }
+function parseLine(line) {
+  const errs = [];
+  if (/^\s|\s$/.test(line)) errs.push('Spații la început sau la sfârșit.');
+  const parts = splitUnescaped(line.trim(), ' ');
+  if (parts.some(p => p === '')) errs.push('Două spații consecutive: un singur spațiu înaintea câmpurilor și unul înaintea mărcii de timp.');
+  const P = parts.filter(p => p !== '');
+  if (P.length < 2) { errs.push('Lipsesc câmpurile: după măsurătoare și etichete trebuie un spațiu și cel puțin un câmp.'); return { errs }; }
+  if (P.length > 3) errs.push('Prea multe spații: în afara ghilimelelor sunt permise doar două spații separatoare.');
+  const head = splitUnescaped(P[0], ','), meas = head[0], tags = head.slice(1), fields = splitUnescaped(P[1], ','), ts = P[2];
+  if (!meas) errs.push('Lipsește măsurătoarea.'); else if (meas.startsWith('_')) errs.push('Numele care încep cu _ sunt rezervate.');
+  const tagObj = {};
+  tags.forEach(t => { const kv = splitUnescaped(t, '='); if (kv.length !== 2 || !kv[0]) errs.push('Etichetă greșită: „' + t + '” (forma cheie=valoare).'); else if (kv[1] === '') errs.push('Eticheta „' + kv[0] + '” are valoare goală: se omite.'); else tagObj[kv[0]] = kv[1]; });
+  const fObj = {};
+  fields.forEach(f => {
+    const i = f.indexOf('='); if (i <= 0) { errs.push('Câmp greșit: „' + f + '” (forma cheie=valoare).'); return; }
+    const k = f.slice(0, i), v = f.slice(i + 1); let ty = null;
+    if (/^-?\d+i$/.test(v)) ty = 'întreg'; else if (/^\d+u$/.test(v)) ty = 'întreg fără semn'; else if (/^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(v)) ty = 'float';
+    else if (/^"(?:[^"\\]|\\.)*"$/.test(v)) ty = 'text'; else if (/^(t|T|true|True|TRUE|f|F|false|False|FALSE)$/.test(v)) ty = 'boolean';
+    else if (/^'.*'$/.test(v)) errs.push('Câmpul „' + k + '”: textul se scrie între ghilimele duble, nu simple.');
+    else errs.push('Câmpul „' + k + '”: valoarea „' + v + '” nu are un tip valid (text fără ghilimele?).');
+    if (k.startsWith('_')) errs.push('Cheia „' + k + '” începe cu _ (rezervat).');
+    if (ty) fObj[k] = { v, ty };
+  });
+  if (ts !== undefined && !/^-?\d+$/.test(ts)) errs.push('Marca de timp trebuie să fie un întreg Unix, fără ghilimele.');
+  return { errs, meas, tags, fields, ts, tagObj, fObj };
+}
+function checkLine() {
+  const line = $('lpIn').value, r = parseLine(line);
+  if (r.meas !== undefined) $('lpOut').innerHTML = '<span class="m">' + esc(r.meas) + '</span>' + (r.tags.length ? '<span class="t">,' + esc(r.tags.join(',')) + '</span>' : '') + ' <span class="' + (Object.keys(r.fObj).length === r.fields.length ? 'f' : 'err') + '">' + esc(r.fields.join(',')) + '</span>' + (r.ts !== undefined ? ' <span class="ts">' + esc(r.ts) + '</span>' : '');
+  else $('lpOut').textContent = line;
+  const notes = [];
+  if (!r.errs.length) {
+    notes.push('<span class="ok">Linie validă.</span> Măsurătoare: <b>' + esc(r.meas) + '</b>; etichete: ' + (Object.keys(r.tagObj).map(k => esc(k) + '=' + esc(r.tagObj[k])).join(', ') || '—') + '; câmpuri: ' + Object.keys(r.fObj).map(k => esc(k) + ' (' + r.fObj[k].ty + ')').join(', ') + '; marca: ' + (r.ts ? esc(r.ts) + ' = ' + (r.ts.length <= 11 ? iso(Number(r.ts)) + ' dacă precision=s' : iso(Number(r.ts) / 1e9) + ' (ns)') : 'ora serverului'));
+    const exp = lineStr(lineOf({ seq: 1, t: V.tpub, hr: hrAt(V.tpub) }));
+    notes.push(line.trim() === exp ? '<span class="ok">Este exact linia primului mesaj al variantei N = ' + V.n + '.</span>' : 'Linia primului mesaj al variantei N = ' + V.n + ' este alta; comparați.');
+    if (r.tagObj.hr || r.tagObj.seq) notes.push('<span class="ko">Atenție: hr sau seq ca etichetă crește cardinalitatea.</span>');
+  } else notes.push('<span class="ko">Erori:</span><ul>' + r.errs.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul>');
+  $('lpMsg').innerHTML = notes.map(x => '<p>' + x + '</p>').join('');
+}
+
+// ===== interogare =====
+function windows(fn, every, range) {
+  const pts = msgs(range), res = [];
+  for (let w0 = 0; w0 < range; w0 += every) {
+    const inW = pts.filter(p => p.t >= w0 && p.t < w0 + every).map(p => p.hr);
+    let val = null; if (inW.length) { if (fn === 'mean') val = inW.reduce((a, b) => a + b, 0) / inW.length; else if (fn === 'max') val = Math.max(...inW); else if (fn === 'min') val = Math.min(...inW); else val = inW.length; } else if (fn === 'count') val = 0;
+    res.push({ w0, w1: w0 + every, n: inW.length, val, mx: inW.length ? Math.max(...inW) : null, mean: inW.length ? inW.reduce((a, b) => a + b, 0) / inW.length : null });
+  }
+  return { pts, res };
+}
+function setupCanvas(cv) { const dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect(); cv.width = Math.max(10, Math.round(r.width * dpr)); cv.height = Math.max(10, Math.round(r.height * dpr)); const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); return { g, w: r.width, h: r.height }; }
+function renderQuery() {
+  const fn = $('qFn').value, every = Number($('qEvery').value), range = Number($('qRange').value), ts = $('qTs').value;
+  $('qFlux').textContent = 'from(bucket: "smmeh_raw")\n  |> range(start: ' + iso(T0) + ', stop: ' + iso(T0 + range) + ')\n  |> filter(fn: (r) => r._measurement == "puls"\n       and r._field == "hr"\n       and r.pacient == "' + V.pac + '")\n  |> aggregateWindow(every: ' + every + 's, fn: ' + fn + ')';
+  const sqlFn = { mean: 'avg', max: 'max', min: 'min', count: 'count' }[fn];
+  $('qSql').textContent = "SELECT\n  date_bin(INTERVAL '" + every + " seconds', time) AS t,\n  " + sqlFn + "(hr) AS hr_" + fn + "\nFROM puls\nWHERE pacient = '" + V.pac + "'\n  AND time >= '" + iso(T0) + "'\n  AND time < '" + iso(T0 + range) + "'\nGROUP BY 1 ORDER BY t";
+  const { pts, res } = windows(fn, every, range);
+  $('qRows').innerHTML = res.map(r => { const hide = fn === 'mean' && r.mx !== null && r.mx > V.prag && r.mean <= V.prag; return '<tr class="' + (hide ? 'hl' : '') + '"><td class="mono">+' + r.w0 + ' s</td><td class="mono">+' + r.w1 + ' s</td><td class="num">' + r.n + '</td><td class="num">' + (fn === 'count' ? r.val : fmt(r.val, 2)) + '</td><td class="num">' + fmt(r.mx, 1) + '</td><td class="mono">' + iso(T0 + r.w1) + '</td><td class="mono">' + iso(T0 + r.w0) + '</td></tr>'; }).join('');
+  const { g, w, h } = setupCanvas($('qChart')); g.clearRect(0, 0, w, h);
+  const L = 44, R = w - 12, T = 12, B = h - 26, lo = V.hr0 - 10, hi = V.hr0 + 10;
+  const xx = t => L + (R - L) * t / range, yy = v => B - (B - T) * (v - lo) / (hi - lo);
+  g.font = '12px system-ui'; g.fillStyle = '#333';
+  for (let v = Math.ceil(lo / 5) * 5; v <= hi; v += 5) { g.strokeStyle = '#eee'; g.beginPath(); g.moveTo(L, yy(v)); g.lineTo(R, yy(v)); g.stroke(); g.fillText(v, 8, yy(v) + 4); }
+  for (let t = 0; t <= range; t += every * (range / every > 12 ? 2 : 1)) { g.fillText(t + ' s', xx(t) - 8, h - 8); g.strokeStyle = '#f3f3f3'; g.beginPath(); g.moveTo(xx(t), T); g.lineTo(xx(t), B); g.stroke(); }
+  g.strokeStyle = '#ad2424'; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(L, yy(V.prag)); g.lineTo(R, yy(V.prag)); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#0e7490'; pts.forEach(p => { g.beginPath(); g.arc(xx(p.t), yy(p.hr), 3, 0, 7); g.fill(); });
+  if (fn !== 'count') { g.strokeStyle = '#6d28d9'; g.lineWidth = 2.5; res.forEach(r => { if (r.val === null) return; const x = xx(ts === 'stop' ? r.w1 : r.w0); g.beginPath(); g.moveTo(xx(r.w0), yy(r.val)); g.lineTo(xx(r.w1), yy(r.val)); g.stroke(); g.fillStyle = '#6d28d9'; g.beginPath(); g.arc(x, yy(r.val), 5, 0, 7); g.fill(); }); g.lineWidth = 1; }
+  else { g.fillStyle = '#6d28d9'; g.fillText('count: vezi tabelul', L + 8, T + 14); }
+}
+
+// ===== retenție =====
+function renderRet() {
+  const ret = Math.max(1 / 24, Number($('rRaw').value) || V.retRaw), sh = Number($('rShard').value), down = $('rDown').value === '1', r1 = Number($('r1m').value) || 365;
+  const day = 86400 / V.tpub, keptRaw = day * ret, kept1 = down ? 1440 * r1 : 0;
+  $('rDay').textContent = fint(day); $('rKeptRaw').textContent = fint(Math.round(keptRaw)); $('rKept1m').textContent = down ? fint(kept1) : '—'; $('rTot').textContent = fint(Math.round(keptRaw + kept1));
+  const shTxt = sh < 1 ? '1 h' : sh === 1 ? '1 zi' : sh + ' zile';
+  $('rTxt').innerHTML = 'Un punct brut rămâne în <span class="mono">smmeh_raw</span> cel puțin <b>' + fmt(ret, ret < 1 ? 2 : 0) + ' zile</b> și cel mult <b>' + fmt(ret + sh, ret + sh < 1 ? 2 : (sh < 1 ? 2 : 0)) + ' zile</b> (retenție + grup de ' + shTxt + '), plus până la 30 de minute până la rularea serviciului. ' + (down ? 'Mediile pe minut rămân ' + r1 + ' de zile în <span class="mono">smmeh_1m</span>. Fără eșantionare redusă, un an la ' + V.tpub + ' s ar însemna ' + fint(day * 365) + ' de puncte.' : 'Fără eșantionare redusă, după ' + fmt(ret, 0) + ' zile istoricul pacientului dispare complet.');
+  const { g, w, h } = setupCanvas($('rChart')); g.clearRect(0, 0, w, h);
+  const span = Math.max(ret + 2 * sh, ret * 1.6), L = 20, R = w - 20, x = d => R - (R - L) * d / span;
+  const nG = Math.ceil(span / sh); g.font = '12px system-ui';
+  const ph = 0.4 * sh;
+  for (let i = 0; i < Math.min(nG + 1, 400); i++) { const a = Math.max(0, i * sh - ph), b = (i + 1) * sh - ph, exp = a >= ret; g.fillStyle = exp ? '#ffe3e3' : (b > ret ? '#fff0cc' : '#e1f3e5'); g.strokeStyle = exp ? '#ad2424' : '#26713c'; const x1 = x(b), x2 = x(a); g.fillRect(x1, 40, Math.max(1, x2 - x1 - 1), 60); if (x2 - x1 > 4) g.strokeRect(x1, 40, x2 - x1 - 1, 60); }
+  g.strokeStyle = '#000'; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(x(ret), 25); g.lineTo(x(ret), 115); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#000'; g.fillText('acum', R - 30, 20); g.fillText('acum − retenția', x(ret) - 45, 20); g.fillText('verde: în retenție · galben: grupul care conține limita (încă păstrat) · roșu: grupuri întregi expirate (se șterg)', L, 135);
+}
+
+// ===== fișa =====
+function expected() {
+  const first = msgs(V.tpub)[0], w = windows('mean', V.every, 2 * V.every).res[1], wm = windows('max', V.every, 2 * V.every).res[1];
+  const over = windows('max', V.every, 120).res.filter(r => r.val > V.prag).length;
+  const hidden = windows('mean', V.every, 120).res.filter(r => r.mx > V.prag && r.mean <= V.prag).length;
+  return [
+    { k: 'tpub', lab: 'T_pub (s)', v: V.tpub, d: 0 },
+    { k: 'day', lab: 'Puncte brute pe zi', v: 86400 / V.tpub, d: 0 },
+    { k: 'line', lab: 'Linia primului mesaj (precizie s)', v: lineStr(lineOf({ seq: 1, t: V.tpub, hr: hrAt(V.tpub) })), text: true },
+    { k: 'n2', lab: 'Puncte în fereastra ' + V.every + '…' + 2 * V.every + ' s', v: w.n, d: 0 },
+    { k: 'mean2', lab: 'Media în fereastra ' + V.every + '…' + 2 * V.every + ' s (bpm)', v: w.mean, d: 2, tol: 0.01 },
+    { k: 'max2', lab: 'Max în aceeași fereastră (bpm)', v: wm.val, d: 1, tol: 0.05 },
+    { k: 'ts2', lab: 'Ora (UTC) a mediei în Flux pentru acea fereastră', v: iso(T0 + 2 * V.every), text: true },
+    { k: 'over', lab: 'Ferestre cu max > prag în primele 120 s', v: over, d: 0 },
+    { k: 'hid', lab: 'Dintre ele, cu media ≤ prag', v: hidden, d: 0 },
+    { k: 'raw', lab: 'Puncte păstrate brut (retenție ' + V.retRaw + ' zile)', v: 86400 / V.tpub * V.retRaw, d: 0 },
+    { k: 'tot', lab: 'Total cu 1 an de medii pe minut', v: 86400 / V.tpub * V.retRaw + 525600, d: 0 },
+    { k: 'maxret', lab: 'Cât poate rămâne maxim un punct brut cu grupuri de 1 zi (zile)', v: V.retRaw + 1, d: 0 }
+  ];
+}
+let fState = {};
+function parseNum(s) { return Number(String(s).replace(/\s|\./g, '').replace(',', '.')); }
+function parseDec(s) { return Number(String(s).trim().replace(',', '.')); }
+function renderSheet(show) {
+  const ex = expected();
+  $('fRows').innerHTML = ex.map(e => {
+    const val = fState[e.k] || ''; let ok = '';
+    if (show && val !== '') { if (e.text) ok = val.trim() === e.v ? 'ok' : 'ko'; else { const x = e.d === 0 ? parseNum(val) : parseDec(val); ok = Math.abs(x - e.v) <= (e.tol || 0.5) ? 'ok' : 'ko'; } }
+    const app = show ? (e.text ? esc(e.v) : (e.d === 0 ? fint(e.v) : fmt(e.v, e.d))) : '—';
+    return '<tr><td>' + esc(e.lab) + '</td><td><input class="sheetin' + (e.text ? ' mono' : '') + '" data-k="' + e.k + '" value="' + esc(val) + '"></td><td class="' + (e.text ? 'mono' : 'num') + '">' + app + '</td><td class="' + ok + '">' + (ok === 'ok' ? '✓' : ok === 'ko' ? '✗' : '') + '</td></tr>';
+  }).join('');
+  document.querySelectorAll('#fRows input').forEach(i => i.addEventListener('input', () => { fState[i.dataset.k] = i.value; save(); }));
+}
+const LSKEY = () => CODE + '-' + VERSION + '-N' + V.nn;
+function collect() { return { CODE, VERSION, N: V.n, nume: $('fName').value, grupa: $('fGroup').value, calc: fState, concluzii: $('fConcl').value }; }
+function save() { try { localStorage.setItem(LSKEY(), JSON.stringify(collect())); } catch (e) { $('fMsg').innerHTML = '<span class="ko">Salvarea locală nu merge în acest browser – folosiți Export JSON.</span>'; } }
+function restore() { try { const o = JSON.parse(localStorage.getItem(LSKEY()) || 'null'); if (o) { fState = o.calc || {}; $('fName').value = o.nume || ''; $('fGroup').value = o.grupa || ''; $('fConcl').value = o.concluzii || ''; } else { fState = {}; } } catch (e) { fState = {}; } }
+function download(name, content, type) { const b = new Blob([content], { type }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+
+// ===== aplicare variantă =====
+function apply(n) {
+  const x = Number(n); if (!Number.isInteger(x) || x < N_MIN || x > N_MAX) { $('vErr').textContent = 'Indicele N trebuie să fie un număr întreg între ' + N_MIN + ' și ' + N_MAX + '.'; return; }
+  $('vErr').textContent = ''; V = variant(x); $('nIn').value = x;
+  $('vPac').value = V.pac; $('vTopic').value = V.topic; $('vCode').value = CODE + '-N' + V.nn + '-v' + VERSION; $('tTopic1').textContent = V.topic; $('nEspS').textContent = V.pac + ' · la ' + V.tpub + ' s';
+  $('vTable').innerHTML = '<tr><th>Mărime</th><th>Valoare</th></tr><tr><td>T<sub>pub</sub></td><td>' + V.tpub + ' s</td></tr><tr><td>HR(t)</td><td>' + fmt(V.hr0, 1) + ' + 8·sin(2πt/40) bpm</td></tr><tr><td>Prag de alarmă</td><td>' + fmt(V.prag, 1) + ' bpm</td></tr><tr><td>Fereastra every</td><td>' + V.every + ' s</td></tr><tr><td>Retenția smmeh_raw</td><td>' + V.retRaw + ' zile</td></tr><tr><td>Primul mesaj</td><td class="mono">t = ' + V.tpub + ' s · ' + iso(T0 + V.tpub) + '</td></tr>';
+  const ev = [...new Set([V.every, 10, 30, 60])].sort((a, b) => a - b); $('qEvery').innerHTML = ev.map(e => '<option value="' + e + '"' + (e === V.every ? ' selected' : '') + '>' + e + ' s' + (e === V.every ? ' (varianta)' : '') + '</option>').join('');
+  $('rRaw').value = V.retRaw;
+  restore(); resetSim(); renderQuery(); renderRet(); renderSheet(false); checkLine();
+}
+// ===== evenimente =====
+const bindS = (id, k, f = e => e.checked) => $(id).addEventListener('change', () => { S[k] = f($(id)); log('setare: ' + k + ' = ' + S[k]); renderSim(); });
+bindS('sTagPac', 'tagPac'); bindS('sTagSen', 'tagSen'); bindS('sTagHr', 'tagHr'); bindS('sTagSeq', 'tagSeq'); bindS('sSeqF', 'seqF');
+bindS('sPrec', 'prec', e => e.value); bindS('sUrl', 'url', e => e.value); bindS('sTok', 'tok', e => e.value);
+$('bPlay').addEventListener('click', () => { if (timer) { stop(); return; } if (sim.t >= SIM_END) resetSim(); $('bPlay').textContent = 'Pauză'; timer = setInterval(stepSim, 1000 / Number($('bSpeed').value)); });
+$('bSpeed').addEventListener('change', () => { if (timer) { clearInterval(timer); timer = setInterval(stepSim, 1000 / Number($('bSpeed').value)); } });
+$('bStep').addEventListener('click', () => { const target = (sim.k + 1) * V.tpub; while (sim.t < target && sim.t < SIM_END) stepSim(); });
+$('bReset').addEventListener('click', resetSim);
+$('bDup').addEventListener('click', () => { if (!sim.k) return; writePoint({ seq: sim.k, t: sim.k * V.tpub, hr: hrAt(sim.k * V.tpub) }, true); renderSim(); });
+$('lpCheck').addEventListener('click', checkLine);
+$('lpFill').addEventListener('click', () => { $('lpIn').value = lineStr(lineOf({ seq: 1, t: V.tpub, hr: hrAt(V.tpub) })); checkLine(); });
+['qFn', 'qEvery', 'qRange', 'qTs'].forEach(id => $(id).addEventListener('change', renderQuery));
+['rRaw', 'rShard', 'rDown', 'r1m'].forEach(id => $(id).addEventListener('input', renderRet));
+$('btnApply').addEventListener('click', () => apply($('nIn').value));
+$('btnEx').addEventListener('click', () => apply(N_EXEMPLU));
+$('fCheck').addEventListener('click', () => { renderSheet(true); $('fMsg').textContent = 'Verificat. Comparați și explicați diferențele în concluzii.'; });
+['fName', 'fGroup', 'fConcl'].forEach(id => $(id).addEventListener('input', save));
+$('fJson').addEventListener('click', () => download('SMMeH_L09_N' + V.nn + '_fisa.json', JSON.stringify({ ...collect(), data: new Date().toISOString() }, null, 2), 'application/json'));
+$('fCsv').addEventListener('click', () => { const ex = expected(); const rows = [['CODE', 'VERSION', 'N', 'marime', 'calcul_student', 'aplicatie']].concat(ex.map(e => [CODE, VERSION, V.n, e.lab, fState[e.k] || '', e.text ? e.v : (e.d === 0 ? e.v : e.v.toFixed(e.d))])); download('SMMeH_L09_N' + V.nn + '_fisa.csv', '﻿' + rows.map(r => r.map(x => '"' + String(x).replace(/"/g, '""') + '"').join(';')).join('\r\n'), 'text/csv;charset=utf-8'); });
+$('fImp').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { const o = JSON.parse(rd.result); if (o.CODE !== CODE || o.VERSION !== VERSION || !Number.isInteger(o.N) || o.N < N_MIN || o.N > N_MAX) throw Error('fișier străin'); apply(o.N); fState = o.calc || {}; $('fName').value = o.nume || ''; $('fGroup').value = o.grupa || ''; $('fConcl').value = o.concluzii || ''; renderSheet(false); save(); $('fMsg').textContent = 'Fișa a fost încărcată.'; } catch (err) { $('fMsg').innerHTML = '<span class="ko">Fișierul nu este o fișă ' + CODE + ' v' + VERSION + ' și a fost respins.</span>'; } }; rd.readAsText(f); });
+window.addEventListener('resize', () => { renderQuery(); renderRet(); });
+apply(N_EXEMPLU);
+</script>
+<div id="licenta-cc-by-nc-nd" style="clear:both;margin:24px auto 12px;padding:8px 12px;max-width:1100px;font:12px/1.5 system-ui,Arial,sans-serif;color:#666;text-align:center;opacity:.9">© 2026 Florin-Ciprian Argatu · UPB · FIE · DMAECS · Licență <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/" rel="license" style="color:inherit">CC BY-NC-ND 4.0</a> · Utilizare necomercială, fără versiuni modificate, cu citarea autorului.</div>
+</body>
+</html>
