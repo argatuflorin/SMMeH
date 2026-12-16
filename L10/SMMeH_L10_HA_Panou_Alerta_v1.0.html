@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMMeH · L10 · Panou de monitorizare și alertă a pulsului în Home Assistant</title>
+<style>
+:root {
+  --v: #0e7490; --p: #ecfeff; --teal: #be185d; --line: #cfe4e8;
+  --adv: #7c3aed; --ok: #26713c; --old: #996d00; --bad: #ad2424;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: #000; font: 16px/1.65 system-ui, Arial, sans-serif; }
+main { max-width: 1160px; margin: auto; padding: 30px 24px 65px; }
+h1 { font-size: clamp(28px, 4vw, 43px); line-height: 1.17; margin: 14px 0; }
+h2 { font-size: 25px; margin: 0 0 16px; }
+h3 { font-size: 19px; }
+header { padding: 28px 0; border-bottom: 3px solid var(--v); }
+.eyebrow { font-size: 13px; font-weight: 750; letter-spacing: .08em; }
+.lead { max-width: 850px; font-size: 18px; }
+nav { display: flex; gap: 10px; flex-wrap: wrap; margin: 22px 0; }
+nav a { padding: 7px 12px; background: var(--p); text-decoration: none; border-radius: 7px; color: #000; }
+section { padding: 28px 0; border-bottom: 1px solid var(--line); scroll-margin-top: 15px; }
+.note { padding: 14px 18px; background: var(--p); border-radius: 10px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.controlgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+label { display: block; font-size: 14px; font-weight: 650; }
+label.inline { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+label.inline input { width: auto; display: inline; }
+input, select { display: block; width: 100%; padding: 10px; border: 1px solid #aaa; border-radius: 6px; background: white; font: inherit; }
+button { font: 600 14px system-ui; padding: 11px 15px; background: var(--p); border: 1px solid var(--v); border-radius: 7px; cursor: pointer; color: #000; }
+button:hover { background: #cffafe; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+button[aria-pressed=true] { border-width: 3px; background: #eee; }
+.buttons { display: flex; gap: 10px; flex-wrap: wrap; margin: 18px 0; align-items: end; }
+.muted { font-size: 14px; }
+.card { padding: 18px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 20px 0; }
+.metric { padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
+.metric b { display: block; font-size: 21px; }
+.diagram { position: relative; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 50px; padding: 30px 15px; background: var(--p); border-radius: 12px; margin: 20px 0; }
+.node { position: relative; z-index: 2; background: #fff; border: 2px solid var(--v); padding: 18px; border-radius: 12px; text-align: center; }
+.node.rx { border-color: var(--teal); }
+.node.gw { border-style: dashed; border-color: #777; }
+.node strong { display: block; font-size: 20px; }
+.node small { display: block; }
+.linkline { position: absolute; height: 3px; background: var(--v); left: 20%; right: 20%; top: 50%; }
+.linkline.cut { background: repeating-linear-gradient(90deg, var(--bad) 0 10px, transparent 10px 18px); }
+.packet { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--v); top: calc(50% - 6px); left: 22%; animation: travel .7s linear forwards; z-index: 3; }
+.packet.adv { background: var(--adv); border-radius: 2px; }
+@keyframes travel { to { left: 48%; } }
+.badge { display: inline-block; font-size: 15px; font-weight: 700; padding: 6px 10px; border-radius: 6px; background: #eee; }
+.good { background: #e1f3e5; border: 1px solid var(--ok); }
+.old { background: #fff0cc; border: 1px solid var(--old); }
+.bad { background: #ffe3e3; border: 1px solid var(--bad); }
+.chart { width: 100%; height: 285px; display: block; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.chart.radio { height: 170px; }
+.tablewrap { overflow: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 12px 0; }
+th, td { border: 1px solid #d9d9d9; padding: 9px; text-align: left; }
+th { background: var(--p); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f7f7f7; padding: 15px; border: 1px solid #ddd; font: 14px/1.55 ui-monospace, Consolas, monospace; }
+.bytes { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.byte { font: 700 20px ui-monospace, Consolas, monospace; padding: 8px 12px; border: 2px solid var(--v); border-radius: 8px; background: #fff; text-align: center; }
+.byte small { display: block; font: 12px system-ui; }
+.byte.f { border-color: var(--adv); }
+.byte.h { border-color: var(--teal); }
+details { margin: 12px 0; border: 1px solid var(--line); padding: 14px; border-radius: 8px; }
+summary { cursor: pointer; font-weight: 700; }
+.formula { text-align: center; margin: 15px 0; font-family: Georgia, serif; font-size: 18px; }
+.formula span { float: right; font-size: 14px; }
+.log { height: 165px; overflow: auto; font: 13px/1.6 ui-monospace, monospace; background: #fafafa; padding: 12px; border: 1px solid var(--line); }
+.steps li { margin-bottom: 12px; }
+.printsheet { display: none; }
+footer { padding-top: 25px; font-size: 13px; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .grid { grid-template-columns: 1fr; }
+  .controlgrid, .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .diagram { gap: 12px; padding: 18px 5px; }
+  .node { padding: 9px; font-size: 13px; }
+  .node strong { font-size: 15px; }
+  main { padding: 15px; }
+  .chart { height: 250px; }
+}
+@media print {
+  nav, .buttons, .log, details, .noprint { display: none !important; }
+  main { max-width: none; padding: 0; font-size: 11pt; }
+  header { padding: 10px 0; }
+  h1 { font-size: 22pt; }
+  .printsheet { display: block; }
+  .card, .diagram, .metrics { break-inside: avoid; }
+  .chart { height: 200px; }
+  footer { font-size: 9pt; }
+}
+@media (prefers-reduced-motion: reduce) { .packet { animation: none; display: none; } }
+.diagram3 { display: grid; grid-template-columns: 1fr 1.1fr 1fr; gap: 26px; padding: 24px 15px; background: var(--p); border-radius: 12px; margin: 20px 0; align-items: center; }
+.diagram3 .col { display: grid; gap: 14px; }
+.diagram3 .col.mid { grid-template-columns: 1fr; position: relative; }
+.node.broker { border-color: #b45309; background: #fff7ed; }
+.wire { position: relative; height: 4px; background: var(--v); border-radius: 2px; }
+.wire.cut { background: repeating-linear-gradient(90deg, var(--bad) 0 10px, transparent 10px 18px); }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 0.93em; }
+.controlgrid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; }
+.card label { margin-top: 8px; }
+.filebtn { display: inline-block; font: 600 14px system-ui; padding: 11px 15px; background: var(--p); border: 1px solid var(--v); border-radius: 7px; cursor: pointer; }
+.filebtn input { display: none; }
+.sheetin { padding: 6px; font-size: 14px; }
+.dot { position: absolute; top: -6px; left: 0; width: 15px; height: 15px; border-radius: 50%; background: var(--v); animation: slide .6s linear forwards; }
+.dot.w { background: var(--bad); }
+@keyframes slide { to { left: calc(100% - 15px); } }
+@media (prefers-reduced-motion: reduce) { .dot { display: none; } }
+@media (max-width: 760px) { .diagram3 { grid-template-columns: 1fr; } }
+@media print { .sheetin { border: none; border-bottom: 1px solid #999; } }
+/* L08 – fluxul Node-RED */
+.flowwrap { display: grid; grid-template-columns: 1fr 1fr 2.6fr 1fr; gap: 18px; align-items: center; margin: 18px 0; position: relative; }
+.fcol { position: relative; }
+.fcol:not(:last-child)::after { content: "→"; position: absolute; right: -15px; top: 50%; transform: translateY(-50%); font-size: 22px; color: var(--v); font-weight: 800; }
+.nrbox { border: 2px solid #8f0000; border-radius: 12px; padding: 10px; background: #fff5f5; }
+.nrtitle { font-weight: 750; font-size: 14px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.flowgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fn { position: relative; border: 1.5px solid #999; border-radius: 8px; padding: 6px 8px; background: #fff; font-size: 13px; line-height: 1.3; transition: box-shadow .15s, background .15s; }
+.fn b { display: block; }
+.fn small { display: block; color: #333; font-family: ui-monospace, monospace; font-size: 11.5px; word-break: break-all; }
+.fn i { position: absolute; top: 4px; right: 6px; font-style: normal; font-size: 11px; color: #555; }
+.fn.mq { border-color: #6b21a8; background: #faf5ff; }
+.fn.js { border-color: #b45309; background: #fff7ed; }
+.fn.ch { border-color: #0e7490; background: #ecfeff; }
+.fn.sw { border-color: #be185d; background: #fdf2f8; }
+.fn.ij { border-color: #555; background: #f5f5f5; }
+.fn.flash { box-shadow: 0 0 0 3px #facc15; background: #fef9c3; }
+.fn.off { opacity: .35; }
+.node.ui { border-color: #26713c; background: #f0fdf4; }
+.node b { display: block; font-size: 22px; margin: 4px 0; }
+.badge.ok { background: #dcfce7; color: #14532d; }
+.badge.warn { background: #fef3c7; color: #78350f; }
+.badge.bad { background: #ffe3e3; color: #7f1d1d; }
+.log div.bad { color: var(--bad); background: none; border: 0; }
+.log div.warn { color: var(--old); }
+.log div.alarm { color: #fff; background: var(--bad); padding: 0 4px; }
+.mono { font-family: ui-monospace, monospace; font-size: 12.5px; word-break: break-all; }
+pre.file { max-height: 320px; overflow: auto; background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; font-size: 12.5px; }
+@media (max-width: 860px) {
+  .flowwrap { grid-template-columns: 1fr; }
+  .fcol:not(:last-child)::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -20px; transform: none; }
+  .flowgrid { grid-template-columns: repeat(2, 1fr); }
+}
+/* L09 – InfluxDB */
+.lp { font: 15px/1.7 ui-monospace, Consolas, monospace; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fafafa; overflow-wrap: anywhere; }
+.lp .m { background: #ecfeff; border-bottom: 3px solid #0e7490; }
+.lp .t { background: #f5f3ff; border-bottom: 3px solid #6d28d9; }
+.lp .f { background: #fff7ed; border-bottom: 3px solid #b45309; }
+.lp .ts { background: #f0fdf4; border-bottom: 3px solid #15803d; }
+.lp .err { background: #ffe3e3; border-bottom: 3px solid var(--bad); }
+.pipe { display: grid; grid-template-columns: repeat(5, 1fr); gap: 26px; margin: 20px 0; padding: 22px 14px; background: var(--p); border-radius: 12px; }
+.pipe .node { padding: 12px; }
+.pipe .node strong { font-size: 17px; }
+.pipe .node.db { border-color: #b45309; background: #fff7ed; }
+.pipe .node.nr { border-color: #6d28d9; background: #f5f3ff; }
+.pipe .node.gf { border-color: #15803d; background: #f0fdf4; }
+.pipe .node.bad { border-color: var(--bad); background: #ffe3e3; border-style: dashed; }
+.pipe .fcol { position: relative; }
+.pipe .fcol:not(:last-child)::after { content: "→"; position: absolute; right: -21px; top: 50%; transform: translateY(-50%); font-size: 22px; color: var(--v); font-weight: 800; }
+.pipe .node.flash { box-shadow: 0 0 0 4px #facc15; }
+.hl td { background: #fff0cc; }
+.over td { background: #ffe3e3; }
+td.num, th.num { text-align: right; }
+.sheet td input { width: 100%; padding: 6px; }
+.ok { color: var(--ok); font-weight: 700; }
+.ko { color: var(--bad); font-weight: 700; }
+@media (max-width: 760px) { .pipe { grid-template-columns: 1fr; } .pipe .fcol:not(:last-child)::after { content: "↓"; right: 50%; top: auto; bottom: -24px; } }
+
+</style>
+<meta name="author" content="Florin-Ciprian Argatu">
+<meta name="copyright" content="© 2026 Florin-Ciprian Argatu · UPB · FIE · DMAECS · Licență CC BY-NC-ND 4.0">
+</head>
+<body>
+<main>
+<header>
+  <div class="eyebrow">SMMeH · L10 · MASTERAT TIMM · ÎNSOȚEȘTE CURSUL C10</div>
+  <h1>Panou de monitorizare și alertă a pulsului în Home Assistant</h1>
+  <p class="lead">Pulsul pacientului N din L07 devine entitate Home Assistant: senzor MQTT, conexiune vizibilă, cadran cu praguri de culoare, istoric și două automatizări – alarma de puls peste prag și alerta de senzor fără date.</p>
+  <p class="muted">Sisteme de măsurare și monitorizare e-health folosind tehnologii IoT · Florin Ciprian Argatu</p>
+  <p class="note muted"><b>Laborator virtual — puls SIMULAT, Home Assistant SIMULAT.</b> Fișierul nu instalează nimic și nu deschide nicio conexiune de rețea. Comportamentul entităților (value_template, availability_topic, expire_after, binary_sensor), al cardului gauge și al declanșatorului numeric este modelat după documentația Home Assistant. Home Assistant real se pornește separat (secțiunea 7). Valorile nu sunt măsurări fiziologice și nu se folosesc pentru decizii clinice.</p>
+</header>
+<nav class="noprint" aria-label="Secțiuni">
+  <a href="#s1">1. Sistem</a><a href="#s2">2. Varianta N</a><a href="#s3">3. Configurația</a><a href="#s4">4. Simulator HA</a><a href="#s5">5. Scenarii</a><a href="#s6">6. Fișă</a><a href="#s7">7. Home Assistant real</a>
+</nav>
+
+<section id="s1">
+  <h2>1. Drumul pulsului până la alertă</h2>
+  <div class="pipe">
+    <div class="fcol"><div class="node" id="nEsp"><strong>ESP32</strong><small id="nEspS">pat07 · la 2 s</small></div></div>
+    <div class="fcol"><div class="node" id="nMq"><strong>Mosquitto</strong><small>broker :1883</small></div></div>
+    <div class="fcol"><div class="node nr" id="nHa"><strong>Home Assistant</strong><small>entități :8123</small></div></div>
+    <div class="fcol"><div class="node gf" id="nPan"><strong>Panou</strong><small>gauge · istoric</small></div></div>
+    <div class="fcol"><div class="node db" id="nAl"><strong>Alertă</strong><small>notificare</small></div></div>
+  </div>
+  <p>Senzorul publică pe <span class="mono" id="tTopic1">smmeh/pat07/puls</span> mesajul JSON din L07 și pe <span class="mono" id="tTopic2">smmeh/pat07/stare</span> „online” (reținut) la conectare, iar brokerul publică „offline” (LWT, reținut) dacă sesiunea se pierde. Home Assistant este încă un abonat: programul ESP32 nu se schimbă.</p>
+</section>
+
+<section id="s2">
+  <h2>2. Fișa individuală după indicele N</h2>
+  <p>N este numărul vostru din lista grupei (același ca în L07–L09). Aceeași valoare N dă întotdeauna aceleași date.</p>
+  <div class="controlgrid">
+    <label>Indice N (1–42)<input id="nIn" type="number" min="1" max="42" step="1" value="7"></label>
+    <label>Pacient<input id="vPac" readonly></label>
+    <label>Entitatea pulsului<input id="vEnt" readonly></label>
+    <label>Cod variantă<input id="vCode" readonly></label>
+  </div>
+  <div class="buttons noprint"><button id="btnApply">Aplică varianta N și resetează</button><button id="btnEx">Exemplul N = 7</button><button onclick="window.print()">Tipărește fișa</button></div>
+  <div id="vErr" class="ko" role="alert"></div>
+  <div class="tablewrap"><table id="vTable"></table></div>
+  <p class="muted">Reguli din L07: T<sub>pub</sub> = 1 + (N mod 3) s; HR(t) = 70 + 0,5·N + 8·sin(2πt/40) bpm, rotunjit la 0,1; prag = 76 + 0,5·N bpm; K = 10 + 5·(N mod 4) s, LWT după 1,5·K fără trafic. Noi în L10: expire_after = 3·T<sub>pub</sub>; cardul gauge: red = primul întreg ≥ prag, yellow = red − 5, green = 40; durata minimă a alarmei for = 5 s.</p>
+</section>
+
+<section id="s3">
+  <h2>3. Configurația Home Assistant pentru varianta voastră</h2>
+  <p>Textul se generează pentru N. Îl copiați în Home Assistant real (secțiunea 7). Fișierele au fost scrise după documentație și <b>nu au fost testate pe Home Assistant la data versiunii 1.0</b>.</p>
+  <div class="grid">
+    <div class="card"><h3>configuration.yaml – entitățile MQTT</h3><pre id="yEnt"></pre><button class="noprint" data-copy="yEnt">Copiază</button></div>
+    <div class="card"><h3>automations.yaml – cele două automatizări</h3><pre id="yAut"></pre><button class="noprint" data-copy="yAut">Copiază</button></div>
+  </div>
+  <div class="card" style="margin-top:20px"><h3>Cardurile panoului (editorul de cod al cardului)</h3><pre id="yDash"></pre><button class="noprint" data-copy="yDash">Copiază</button></div>
+</section>
+
+<section id="s4">
+  <h2>4. Simulatorul Home Assistant</h2>
+  <p>Opțiunile de mai jos pornesc sau opresc părți din configurație, ca să vedeți ce se întâmplă fără ele. Varianta corectă este cea bifată la încărcare.</p>
+  <div class="controlgrid">
+    <label class="inline"><input type="checkbox" id="oTpl" checked> value_template</label>
+    <label class="inline"><input type="checkbox" id="oAvail" checked> availability_topic</label>
+    <label class="inline"><input type="checkbox" id="oPay" checked> payload_on / payload_off</label>
+    <label class="inline"><input type="checkbox" id="oCond" checked> condiția „conectat”</label>
+    <label>expire_after (s; 0 = nu expiră)<input id="oExp" type="number" min="0" max="300" step="1"></label>
+    <label>for – durata minimă (s)<input id="oFor" type="number" min="0" max="60" step="1" value="5"></label>
+    <label>Prag above (bpm)<input id="oPrag" readonly></label>
+    <label>Viteză<select id="bSpeed"><option value="1">1×</option><option value="2">2×</option><option value="5" selected>5×</option><option value="10">10×</option></select></label>
+  </div>
+  <div class="buttons noprint"><button id="bPlay">Pornește</button><button id="bStep">+1 mesaj</button><button id="bReset">Reset</button></div>
+  <div class="metrics">
+    <div class="metric">t simulat<b id="mT">0 s</b></div>
+    <div class="metric">mesaje puls<b id="mMsg">0</b></div>
+    <div class="metric">alarme de puls<b id="mAl">0</b></div>
+    <div class="metric">ESP32<b id="mEsp">conectat</b></div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h3>Panou – pacient <span id="pPac">pat07</span></h3>
+      <svg id="gauge" viewBox="0 0 300 205" width="100%" role="img" aria-label="Cadranul pulsului"></svg>
+      <div class="buttons" style="margin:8px 0">
+        <span class="badge" id="eState">unknown</span>
+        <span class="badge" id="eConn">unknown</span>
+      </div>
+      <p class="muted mono" id="eRaw">starea sensor: —</p>
+    </div>
+    <div class="card">
+      <h3>Notificări persistente</h3>
+      <div id="notif" class="log" style="height:230px"></div>
+      <div class="buttons noprint" style="margin:8px 0"><button id="bDismiss">Închide toate</button></div>
+    </div>
+  </div>
+  <h3>Istoric – ultimele 120 s (history-graph)</h3>
+  <canvas id="hist" class="chart" aria-label="Istoricul pulsului"></canvas>
+  <h3>Jurnal de evenimente</h3>
+  <div id="log" class="log"></div>
+</section>
+
+<section id="s5">
+  <h2>5. Scenarii: când lipsesc datele</h2>
+  <p>Porniți simulatorul, așteptați cel puțin un ciclu de 40 s, apoi alegeți un scenariu. Notați momentul în care se schimbă fiecare entitate.</p>
+  <div class="buttons noprint">
+    <button id="scA">A – ESP32 fără alimentare</button>
+    <button id="scB">B – program blocat, conexiune vie</button>
+    <button id="scC">C – oprire normală („offline” publicat)</button>
+    <button id="scR">Repornire ESP32</button>
+  </div>
+  <div class="tablewrap"><table id="scTable"><tr><th>Scenariu</th><th>Ultimul mesaj puls (t<sub>0</sub>)</th><th>Puls devine unavailable</th><th>Conexiune devine off</th><th>Alertă de senzor</th></tr></table></div>
+  <p class="muted">Modelul brokerului: după ultimul pachet primit de la ESP32, sesiunea se închide la 1,5·K și se publică LWT „offline” (L07). În scenariul B, ESP32 trimite în continuare PINGREQ la K s, deci sesiunea rămâne deschisă. Ordinea în aceeași clipă: întâi se procesează mesajul, apoi cronometrele (for, expire_after).</p>
+</section>
+
+<section id="s6">
+  <h2>6. Fișa de lucru</h2>
+  <p>Completați coloana „Calculul vostru” înainte de a apăsa „Verifică”. Valoarea din aplicație apare după verificare.</p>
+  <div class="controlgrid two"><label>Nume și prenume<input id="fName"></label><label>Grupa<input id="fGroup"></label></div>
+  <div class="tablewrap"><table class="sheet"><thead><tr><th>Mărimea</th><th>Calculul vostru</th><th>Aplicație</th><th>Stare</th></tr></thead><tbody id="fRows"></tbody></table></div>
+  <label for="fConcl">Concluzii (de ce lipsa datelor trebuie să fie vizibilă; de ce culoarea cadranului nu decide alarma; cum ați alege durata for)</label>
+  <textarea id="fConcl" rows="5" style="width:100%;font:inherit;padding:10px"></textarea>
+  <div class="buttons noprint"><button id="fCheck">Verifică</button><button id="fJson">Export JSON</button><label class="filebtn">Import JSON<input type="file" id="fImp" accept="application/json"></label><button id="fCsv">Export CSV</button><button onclick="window.print()">Tipărește / PDF</button></div>
+  <div id="fMsg" role="status"></div>
+</section>
+
+<section id="s7">
+  <h2>7. Home Assistant real (Docker pe laptop sau VM)</h2>
+  <p class="note"><b>Netestat la data versiunii 1.0.</b> Fișierele sunt scrise după documentația Home Assistant (Installation – Linux, Docker compose; MQTT Sensor; MQTT binary sensor; Numeric state trigger; Gauge card). Notați în raport mesajele reale, inclusiv erorile. Parolele nu se trec în raport.</p>
+  <ol class="steps">
+    <li>În folderul smmeh-gateway din L08, adăugați sub <span class="mono">services:</span> serviciul homeassistant:<pre id="yCompose"></pre></li>
+    <li>Porniți serviciul și verificați că rulează:<pre>docker compose up -d homeassistant</pre><pre>docker compose ps</pre></li>
+    <li>Deschideți http://IP-gazdă:8123, creați contul de administrator, apoi Setări → Dispozitive și servicii → Adaugă integrare → MQTT: broker <span class="mono">localhost</span>, port 1883 (utilizatorul și parola brokerului din L08, dacă există).</li>
+    <li>Test: în configurarea integrării MQTT, „Listen to a topic” pe <span class="mono" id="tListen">smmeh/pat07/#</span>. Porniți sursa pulsului (ESP32 din L07 sau mosquitto_pub, ca în L08); mesajele trebuie să apară.</li>
+    <li>Copiați entitățile din secțiunea 3 în <span class="mono">ha-config/configuration.yaml</span> și automatizările în <span class="mono">ha-config/automations.yaml</span>. Reporniți Home Assistant: Setări → Sistem → Repornire.</li>
+    <li>Construiți panoul: Prezentare generală → Editează → Adaugă card → gauge și history-graph, cu YAML-ul din secțiunea 3.</li>
+    <li>Repetați scenariile A și C pe ESP32 real (scoateți alimentarea; apoi oprire normală). Notați timpii.</li>
+  </ol>
+  <p>Mesaj de test fără ESP32 (înlocuiți topicul cu al variantei):</p>
+  <pre id="yPub"></pre>
+</section>
+
+<footer>F. C. Argatu · SMMeH · 2026–2027 · SMMeH_L10_HA_Panou_Alerta_v1.0 · Aplicația nu transmite note și nu identifică studentul.</footer>
+</main>
+<script>
+'use strict';
+const CODE = 'SMMeH-L10', VERSION = '1.0', N_MIN = 1, N_MAX = 42, N_EXEMPLU = 7, SIM_END = 600, DT = 0.5;
+const $ = id => document.getElementById(id);
+const fmt = (x, d = 1) => Number(x).toFixed(d).replace('.', ',');
+const pad = n => String(n).padStart(2, '0');
+let V = null, S = null, timer = null, fState = {};
+
+function variant(n) {
+  const tpub = 1 + (n % 3), hr0 = 70 + 0.5 * n, prag = 76 + 0.5 * n, K = 10 + 5 * (n % 4);
+  const red = Math.ceil(prag), yellow = red - 5, nn = pad(n), pac = 'pat' + nn;
+  const hrAt = t => Math.round((hr0 + 8 * Math.sin(2 * Math.PI * t / 40)) * 10) / 10;
+  let up = null, down = null;
+  for (let k = 1; k < 200; k++) { const t = k * tpub, h = hrAt(t); if (up === null && h > prag) up = t; else if (up !== null && h <= prag) { down = t; break; } }
+  const forS = 5, alarm = (down - up > forS) ? up + forS : null;
+  const cont = 40 * (Math.PI - 2 * Math.asin(6 / 8)) / (2 * Math.PI);
+  return { n, nn, pac, tpub, hr0, prag, K, lwt: 1.5 * K, exp: 3 * tpub, red, yellow, hrAt, up, down, seen: down - up, alarm, cont, forS,
+    topic: 'smmeh/' + pac + '/puls', stare: 'smmeh/' + pac + '/stare', ent: 'sensor.puls_' + pac, conn: 'binary_sensor.conexiune_' + pac };
+}
+
+// ===== configurația generată =====
+function yaml() {
+  const v = V;
+  $('yEnt').textContent = `mqtt:
+  sensor:
+    - name: "Puls ${v.pac}"
+      unique_id: smmeh_${v.pac}_puls
+      state_topic: "${v.topic}"
+      value_template: "{{ value_json.hr }}"
+      unit_of_measurement: "bpm"
+      state_class: measurement
+      availability_topic: "${v.stare}"
+      expire_after: ${v.exp}
+  binary_sensor:
+    - name: "Conexiune ${v.pac}"
+      unique_id: smmeh_${v.pac}_stare
+      state_topic: "${v.stare}"
+      payload_on: "online"
+      payload_off: "offline"
+      device_class: connectivity`;
+  $('yAut').textContent = `- alias: "Alarmă puls ${v.pac}"
+  triggers:
+    - trigger: numeric_state
+      entity_id: ${v.ent}
+      above: ${v.prag}
+      for: "00:00:${pad(v.forS)}"
+  conditions:
+    - condition: state
+      entity_id: ${v.conn}
+      state: "on"
+  actions:
+    - action: notify.persistent_notification
+      data:
+        title: "Puls peste prag – ${v.pac}"
+        message: >-
+          Puls {{ states('${v.ent}') }} bpm,
+          peste ${fmt(v.prag)} bpm de cel puțin ${v.forS} s
+
+- alias: "Senzor fără date ${v.pac}"
+  triggers:
+    - trigger: state
+      entity_id: ${v.conn}
+      to: "off"
+    - trigger: state
+      entity_id: ${v.ent}
+      to: "unavailable"
+  actions:
+    - action: notify.persistent_notification
+      data:
+        title: "Senzor fără date – ${v.pac}"
+        message: "Pulsul nu mai sosește. Verificați senzorul."
+        data:
+          notification_id: smmeh_${v.pac}_conexiune`;
+  $('yDash').textContent = `type: gauge
+entity: ${v.ent}
+name: Puls ${v.pac}
+unit: bpm
+min: 40
+max: 140
+needle: true
+severity:
+  green: 40
+  yellow: ${v.yellow}
+  red: ${v.red}
+
+type: history-graph
+hours_to_show: 1
+min_y_axis: 60
+max_y_axis: 100
+entities:
+  - ${v.ent}`;
+  $('yCompose').textContent = `  homeassistant:
+    container_name: homeassistant
+    image: "ghcr.io/home-assistant/home-assistant:stable"
+    volumes:
+      - ./ha-config:/config
+      - /etc/localtime:/etc/localtime:ro
+    restart: unless-stopped
+    privileged: true
+    network_mode: host
+    environment:
+      TZ: Europe/Bucharest`;
+  $('yPub').textContent = `mosquitto_pub -h localhost -t ${v.stare} -m online -r
+mosquitto_pub -h localhost -t ${v.topic} -m '{"seq":1,"t":${v.tpub},"hr":${v.hrAt(v.tpub).toFixed(1)},"u":"bpm"}'`;
+}
+
+// ===== simulatorul =====
+function resetSim() {
+  stop();
+  S = { t: 0, k: 0, esp: 'on', lastTraffic: 0, lastPing: 0, session: true, retained: 'online',
+    raw: null, lastValT: null, stateTxt: 'unknown', prevNum: null, overSince: null, fired: false,
+    conn: 'unknown', hist: [], notifs: {}, nAl: 0, log: [], scen: null, sc: {} };
+  log('ESP32 conectat; publică „online” (reținut) pe ' + V.stare);
+  applyStare('online');
+  render();
+}
+function log(m) { S.log.push('[' + fmt(S.t, 1) + ' s] ' + m); if (S.log.length > 300) S.log.shift(); }
+function opt() { return { tpl: $('oTpl').checked, avail: $('oAvail').checked, pay: $('oPay').checked, cond: $('oCond').checked, exp: Math.max(0, Number($('oExp').value) || 0), forS: Math.max(0, Number($('oFor').value) || 0) }; }
+function applyStare(p) {
+  S.retained = p; const o = opt();
+  S.conn = o.pay ? (p === 'online' ? 'on' : 'off') : 'unknown';
+  if (!o.pay) log('binary_sensor: payload „' + p + '” nu este ON/OFF → stare necunoscută');
+  if (S.conn === 'off') onConnOff();
+}
+function pulsState() {
+  const o = opt();
+  if (o.avail && S.retained === 'offline') return 'unavailable';
+  if (o.exp > 0 && S.lastValT !== null && S.t - S.lastValT >= o.exp) return 'unavailable';
+  return S.stateTxt;
+}
+function notify(id, title, msg) { S.notifs[id] = { title, msg, t: S.t }; log('NOTIFICARE: ' + title); flash('nAl'); }
+function onConnOff() { notify('smmeh_' + V.pac + '_conexiune', 'Senzor fără date – ' + V.pac, 'Pulsul nu mai sosește. Verificați senzorul.'); if (S.scen && S.sc[S.scen] && S.sc[S.scen].off === undefined) S.sc[S.scen].off = S.t; }
+function flash(id) { const e = $(id); e.classList.add('flash'); setTimeout(() => e.classList.remove('flash'), 350); }
+
+function receive(hr) {
+  const o = opt(); S.k++;
+  const payload = '{"seq":' + S.k + ',"t":' + fmt(S.t, 0).replace(',', '.') + ',"hr":' + hr.toFixed(1) + ',"u":"bpm"}';
+  S.raw = payload; S.lastValT = S.t; S.stateTxt = o.tpl ? hr.toFixed(1) : payload;
+  flash('nEsp'); flash('nMq'); flash('nHa');
+}
+function tick() {
+  const o = opt(); const before = pulsState();
+  S.t = Math.round((S.t + DT) * 10) / 10;
+  // ESP32
+  if (S.esp === 'on' && S.t % V.tpub === 0) { receive(V.hrAt(S.t)); S.lastTraffic = S.t; }
+  if (S.esp === 'hung' && S.t - S.lastTraffic >= V.K) { S.lastTraffic = S.t; log('ESP32 trimite PINGREQ (keep-alive); sesiunea rămâne deschisă'); }
+  if (S.session && S.esp === 'dead' && S.t - S.lastTraffic >= V.lwt) { S.session = false; log('brokerul închide sesiunea după 1,5·K = ' + fmt(V.lwt) + ' s și publică LWT „offline” (reținut)'); applyStare('offline'); }
+  // starea entității după mesaj, apoi cronometre
+  const now = pulsState(); const num = /^-?\d+(\.\d+)?$/.test(now) ? Number(now) : null;
+  if (now !== before) {
+    if (now === 'unavailable') { log(V.ent + ' → unavailable'); notify('smmeh_' + V.pac + '_conexiune', 'Senzor fără date – ' + V.pac, 'Pulsul nu mai sosește. Verificați senzorul.'); if (S.scen && S.sc[S.scen].un === undefined) S.sc[S.scen].un = S.t; }
+    // declanșator numeric: trecere de la ≤ prag la > prag
+    if (num !== null && num > V.prag && S.prevNum !== null && S.prevNum <= V.prag) { S.overSince = S.t; S.fired = false; log('trecere peste ' + fmt(V.prag) + ' bpm (' + fmt(num) + ') → pornește cronometrul for = ' + o.forS + ' s'); }
+    if (num === null || num <= V.prag) { if (S.overSince !== null && !S.fired) log('sub prag înainte de ' + o.forS + ' s → alarma nu pornește'); S.overSince = null; }
+    S.prevNum = num;
+  }
+  if (S.overSince !== null && !S.fired && S.t - S.overSince >= o.forS) {
+    S.fired = true;
+    if (!o.cond || S.conn === 'on') { S.nAl++; notify('alarma_' + S.nAl, 'Puls peste prag – ' + V.pac, 'Puls ' + fmt(num ?? 0) + ' bpm, peste ' + fmt(V.prag) + ' bpm de cel puțin ' + o.forS + ' s'); }
+    else log('condiția „conectat” nu e îndeplinită (' + S.conn + ') → fără notificare');
+  }
+  S.hist.push([S.t, num]); if (S.hist.length > 120 / DT + 2) S.hist.shift();
+  if (S.t >= SIM_END) stop();
+}
+function stepSim() { tick(); render(); }
+function stop() { if (timer) clearInterval(timer); timer = null; if ($('bPlay')) $('bPlay').textContent = 'Pornește'; }
+
+function scenario(c) {
+  if (!S) return; const t0 = S.lastValT;
+  S.scen = c; S.sc[c] = { t0 };
+  if (c === 'A') { S.esp = 'dead'; log('SCENARIU A: ESP32 fără alimentare (nu mai trimite nimic)'); }
+  if (c === 'B') { S.esp = 'hung'; log('SCENARIU B: programul de măsurare blocat; Wi-Fi și MQTT conectate'); }
+  if (c === 'C') { S.esp = 'off'; S.session = false; log('SCENARIU C: oprire normală; ESP32 publică „offline” (reținut), apoi DISCONNECT'); applyStare('offline'); const st = pulsState(); if (st === 'unavailable' && S.sc.C.un === undefined) { S.sc.C.un = S.t; log(V.ent + ' → unavailable'); } }
+  render();
+}
+function restart() { if (!S) return; S.esp = 'on'; S.session = true; S.lastTraffic = S.t; S.scen = null; log('ESP32 repornit; publică „online” (reținut)'); applyStare('online'); render(); }
+
+// ===== afișare =====
+function render() {
+  const o = opt(), st = pulsState();
+  $('mT').textContent = fmt(S.t, 1) + ' s'; $('mMsg').textContent = S.k; $('mAl').textContent = S.nAl;
+  $('mEsp').textContent = { on: 'conectat', dead: 'fără alimentare', hung: 'blocat', off: 'oprit' }[S.esp];
+  const num = /^-?\d+(\.\d+)?$/.test(st) ? Number(st) : null;
+  $('eState').textContent = V.ent + ': ' + (num !== null ? fmt(num) + ' bpm' : st);
+  $('eState').className = 'badge ' + (num !== null ? 'good' : (st === 'unavailable' ? 'bad' : 'old'));
+  $('eConn').textContent = 'Conexiune: ' + (S.conn === 'on' ? 'Conectat' : S.conn === 'off' ? 'Deconectat' : 'necunoscut');
+  $('eConn').className = 'badge ' + (S.conn === 'on' ? 'good' : S.conn === 'off' ? 'bad' : 'old');
+  $('eRaw').textContent = 'starea sensor (text): ' + (st.length > 60 ? st.slice(0, 60) + '…' : st);
+  drawGauge(num); drawHist();
+  const ids = Object.keys(S.notifs);
+  $('notif').innerHTML = ids.length ? ids.map(id => '<div><b>' + S.notifs[id].title + '</b> · ' + fmt(S.notifs[id].t, 1) + ' s<br>' + S.notifs[id].msg + '</div>').join('<hr>') : '<span class="muted">Nicio notificare.</span>';
+  $('log').innerHTML = S.log.slice(-80).join('<br>'); $('log').scrollTop = 1e6;
+  const rows = ['A', 'B', 'C'].filter(c => S.sc[c]).map(c => { const r = S.sc[c], d = x => x === undefined ? '—' : fmt(x, 1) + ' s (Δ = ' + fmt(x - r.t0, 1) + ' s)'; return '<tr><td>' + c + '</td><td>' + fmt(r.t0, 1) + ' s</td><td>' + d(r.un) + '</td><td>' + d(r.off) + '</td><td>' + (r.un !== undefined || r.off !== undefined ? 'da' : '—') + '</td></tr>'; });
+  $('scTable').innerHTML = '<tr><th>Scenariu</th><th>Ultimul mesaj puls (t<sub>0</sub>)</th><th>Puls devine unavailable</th><th>Conexiune devine off</th><th>Alertă de senzor</th></tr>' + rows.join('');
+}
+function arcPath(cx, cy, r, v0, v1) {
+  const a = v => Math.PI * (1 - (Math.min(140, Math.max(40, v)) - 40) / 100);
+  const p = v => [cx + r * Math.cos(a(v)), cy - r * Math.sin(a(v))];
+  const [x0, y0] = p(v0), [x1, y1] = p(v1);
+  return 'M' + x0.toFixed(1) + ' ' + y0.toFixed(1) + ' A' + r + ' ' + r + ' 0 0 1 ' + x1.toFixed(1) + ' ' + y1.toFixed(1);
+}
+function drawGauge(num) {
+  const cx = 150, cy = 150, r = 110;
+  let g = '<path d="' + arcPath(cx, cy, r, 40, V.yellow) + '" stroke="#16a34a" stroke-width="22" fill="none"/>' +
+    '<path d="' + arcPath(cx, cy, r, V.yellow, V.red) + '" stroke="#eab308" stroke-width="22" fill="none"/>' +
+    '<path d="' + arcPath(cx, cy, r, V.red, 140) + '" stroke="#dc2626" stroke-width="22" fill="none"/>';
+  // linia pragului exact
+  const ap = Math.PI * (1 - (V.prag - 40) / 100);
+  g += '<line x1="' + (cx + 86 * Math.cos(ap)).toFixed(1) + '" y1="' + (cy - 86 * Math.sin(ap)).toFixed(1) + '" x2="' + (cx + 132 * Math.cos(ap)).toFixed(1) + '" y2="' + (cy - 132 * Math.sin(ap)).toFixed(1) + '" stroke="#111" stroke-dasharray="3 3"/>';
+  if (num !== null) { const a = Math.PI * (1 - (Math.min(140, Math.max(40, num)) - 40) / 100); g += '<line x1="' + cx + '" y1="' + cy + '" x2="' + (cx + 92 * Math.cos(a)).toFixed(1) + '" y2="' + (cy - 92 * Math.sin(a)).toFixed(1) + '" stroke="#111" stroke-width="4"/>'; }
+  g += '<circle cx="150" cy="150" r="7" fill="#111"/>';
+  g += '<text x="150" y="184" text-anchor="middle" font-size="24" font-weight="700">' + (num !== null ? fmt(num) + ' bpm' : 'indisponibil') + '</text>';
+  g += '<text x="18" y="170" font-size="12">40</text><text x="262" y="170" font-size="12">140</text><text x="150" y="201" text-anchor="middle" font-size="11">linia punctată = prag ' + fmt(V.prag) + ' bpm</text>';
+  $('gauge').innerHTML = g;
+}
+function drawHist() {
+  const c = $('hist'), dpr = window.devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight; c.width = W * dpr; c.height = H * dpr;
+  const x = c.getContext('2d'); x.scale(dpr, dpr); x.clearRect(0, 0, W, H); x.font = '12px system-ui';
+  const L = 44, R = 12, T = 12, B = 28, y = v => T + (H - T - B) * (1 - (v - 60) / 40);
+  x.strokeStyle = '#e5e7eb'; x.fillStyle = '#444';
+  for (let v = 60; v <= 100; v += 10) { x.beginPath(); x.moveTo(L, y(v)); x.lineTo(W - R, y(v)); x.stroke(); x.fillText(v, 8, y(v) + 4); }
+  const t1 = Math.max(120, S.t), t0 = t1 - 120, X = t => L + (W - L - R) * (t - t0) / 120;
+  x.fillText('t (s): ' + fmt(t0, 0) + ' … ' + fmt(t1, 0), L, H - 8);
+  x.strokeStyle = '#dc2626'; x.setLineDash([5, 4]); x.beginPath(); x.moveTo(L, y(V.prag)); x.lineTo(W - R, y(V.prag)); x.stroke(); x.setLineDash([]);
+  x.strokeStyle = '#2563eb'; x.lineWidth = 2; x.beginPath(); let pen = false;
+  S.hist.forEach(([t, v]) => { if (v === null) { pen = false; return; } if (!pen) { x.moveTo(X(t), y(v)); pen = true; } else x.lineTo(X(t), y(v)); });
+  x.stroke(); x.lineWidth = 1;
+}
+
+// ===== varianta =====
+function apply(n) {
+  const x = Number(n); if (!Number.isInteger(x) || x < N_MIN || x > N_MAX) { $('vErr').textContent = 'Indicele N trebuie să fie un număr întreg între ' + N_MIN + ' și ' + N_MAX + '.'; return; }
+  $('vErr').textContent = ''; V = variant(x); $('nIn').value = x;
+  $('vPac').value = V.pac; $('vEnt').value = V.ent; $('vCode').value = CODE + '-N' + V.nn + '-v' + VERSION;
+  $('tTopic1').textContent = V.topic; $('tTopic2').textContent = V.stare; $('tListen').textContent = 'smmeh/' + V.pac + '/#'; $('nEspS').textContent = V.pac + ' · la ' + V.tpub + ' s'; $('pPac').textContent = V.pac;
+  $('oExp').value = V.exp; $('oPrag').value = fmt(V.prag); $('oFor').value = V.forS;
+  $('vTable').innerHTML = '<tr><th>Mărime</th><th>Valoare</th></tr>' + [
+    ['Topicuri', '<span class="mono">' + V.topic + '</span> · <span class="mono">' + V.stare + '</span>'], ['T<sub>pub</sub>', V.tpub + ' s'], ['HR(t)', fmt(V.hr0) + ' + 8·sin(2πt/40) bpm'],
+    ['Prag (above)', fmt(V.prag) + ' bpm'], ['K · LWT după', V.K + ' s · ' + fmt(V.lwt) + ' s'], ['expire_after', V.exp + ' s'], ['Gauge: green / yellow / red', '40 / ' + V.yellow + ' / ' + V.red], ['Durata minimă for', V.forS + ' s']
+  ].map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('');
+  yaml(); restore(); resetSim(); renderSheet(false);
+}
+
+// ===== fișa =====
+function expected() {
+  return [
+    { k: 'tpub', lab: 'T_pub (s)', v: V.tpub, d: 0, tol: 0 }, { k: 'prag', lab: 'Prag (bpm)', v: V.prag, d: 1, tol: 0.05 },
+    { k: 'K', lab: 'K (s)', v: V.K, d: 0, tol: 0 }, { k: 'lwt', lab: 'LWT după pierderea alimentării, 1,5·K (s)', v: V.lwt, d: 1, tol: 0.05 },
+    { k: 'exp', lab: 'expire_after = 3·T_pub (s)', v: V.exp, d: 0, tol: 0 }, { k: 'red', lab: 'Gauge red / yellow', v: V.red + ' / ' + V.yellow, text: true },
+    { k: 'cont', lab: 'Durata continuă peste prag pe perioadă (s)', v: V.cont, d: 1, tol: 0.15 }, { k: 'up', lab: 'Prima valoare peste prag: t (s)', v: V.up, d: 0, tol: 0 },
+    { k: 'seen', lab: 'Durata văzută de HA peste prag (s)', v: V.seen, d: 0, tol: 0 }, { k: 'alarm', lab: 'Prima alarmă cu for = 5 s: t (s)', v: V.alarm, d: 0, tol: 0 }
+  ];
+}
+function renderSheet(show) {
+  $('fRows').innerHTML = expected().map(e => {
+    const s = fState[e.k] || ''; let st = '';
+    if (show) { if (e.text) st = s.replace(/\s/g, '') === String(e.v).replace(/\s/g, '') ? '<span class="ok">corect</span>' : '<span class="ko">verificați</span>'; else { const n = Number(String(s).replace(',', '.')); st = s !== '' && Math.abs(n - e.v) <= e.tol + 1e-9 ? '<span class="ok">corect</span>' : '<span class="ko">verificați</span>'; } }
+    return '<tr><td>' + e.lab + '</td><td><input class="sheetin" data-k="' + e.k + '" value="' + s.replace(/"/g, '&quot;') + '"></td><td>' + (show ? (e.text ? e.v : fmt(e.v, e.d)) : '—') + '</td><td>' + st + '</td></tr>';
+  }).join('');
+  document.querySelectorAll('.sheetin').forEach(i => i.addEventListener('input', () => { fState[i.dataset.k] = i.value; save(); }));
+}
+function collect() { return { CODE, VERSION, N: V.n, nume: $('fName').value, grupa: $('fGroup').value, calc: fState, concluzii: $('fConcl').value }; }
+function save() { try { localStorage.setItem(CODE + '-' + V.n, JSON.stringify(collect())); } catch (e) {} }
+function restore() { fState = {}; try { const o = JSON.parse(localStorage.getItem(CODE + '-' + V.n) || 'null'); if (o) { fState = o.calc || {}; $('fName').value = o.nume || ''; $('fGroup').value = o.grupa || ''; $('fConcl').value = o.concluzii || ''; } } catch (e) {} }
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+
+// ===== evenimente =====
+$('bPlay').addEventListener('click', () => { if (timer) { stop(); return; } if (S.t >= SIM_END) resetSim(); $('bPlay').textContent = 'Pauză'; timer = setInterval(stepSim, 1000 * DT / Number($('bSpeed').value)); });
+$('bSpeed').addEventListener('change', () => { if (timer) { clearInterval(timer); timer = setInterval(stepSim, 1000 * DT / Number($('bSpeed').value)); } });
+$('bStep').addEventListener('click', () => { const k0 = S.k; let g = 0; while (S.k === k0 && g < 400 && S.t < SIM_END) { tick(); g++; } render(); });
+$('bReset').addEventListener('click', resetSim);
+$('bDismiss').addEventListener('click', () => { S.notifs = {}; log('notificările au fost închise'); render(); });
+['oTpl', 'oAvail', 'oPay', 'oCond', 'oExp', 'oFor'].forEach(id => $(id).addEventListener('change', () => { log('setare: ' + id + ' = ' + ($(id).type === 'checkbox' ? $(id).checked : $(id).value)); if (id === 'oPay') applyStare(S.retained); render(); }));
+$('scA').addEventListener('click', () => scenario('A')); $('scB').addEventListener('click', () => scenario('B')); $('scC').addEventListener('click', () => scenario('C')); $('scR').addEventListener('click', restart);
+document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => { const t = $(b.dataset.copy).textContent; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = 'Copiat'; setTimeout(() => b.textContent = 'Copiază', 1200); }).catch(() => { b.textContent = 'Selectați manual'; }); }));
+$('btnApply').addEventListener('click', () => apply($('nIn').value));
+$('btnEx').addEventListener('click', () => apply(N_EXEMPLU));
+$('fCheck').addEventListener('click', () => { renderSheet(true); $('fMsg').textContent = 'Verificat. Comparați și explicați diferențele în concluzii.'; });
+['fName', 'fGroup', 'fConcl'].forEach(id => $(id).addEventListener('input', save));
+$('fJson').addEventListener('click', () => download('SMMeH_L10_N' + V.nn + '_fisa.json', JSON.stringify({ ...collect(), data: new Date().toISOString() }, null, 2), 'application/json'));
+$('fCsv').addEventListener('click', () => { const rows = [['CODE', 'VERSION', 'N', 'marime', 'calcul_student', 'aplicatie']].concat(expected().map(e => [CODE, VERSION, V.n, e.lab, fState[e.k] || '', e.text ? e.v : fmt(e.v, e.d)])); download('SMMeH_L10_N' + V.nn + '_fisa.csv', '﻿' + rows.map(r => r.map(x => '"' + String(x).replace(/"/g, '""') + '"').join(';')).join('\r\n'), 'text/csv;charset=utf-8'); });
+$('fImp').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { const o = JSON.parse(rd.result); if (o.CODE !== CODE || o.VERSION !== VERSION || !Number.isInteger(o.N) || o.N < N_MIN || o.N > N_MAX) throw Error('fișier străin'); apply(o.N); fState = o.calc || {}; $('fName').value = o.nume || ''; $('fGroup').value = o.grupa || ''; $('fConcl').value = o.concluzii || ''; renderSheet(false); save(); $('fMsg').textContent = 'Fișa a fost încărcată.'; } catch (err) { $('fMsg').innerHTML = '<span class="ko">Fișierul nu este o fișă ' + CODE + ' v' + VERSION + ' și a fost respins.</span>'; } }; rd.readAsText(f); });
+window.addEventListener('resize', () => { if (S) drawHist(); });
+apply(N_EXEMPLU);
+</script>
+
+<div id="licenta-cc-by-nc-nd" style="clear:both;margin:24px auto 12px;padding:8px 12px;max-width:1100px;font:12px/1.5 system-ui,Arial,sans-serif;color:#666;text-align:center;opacity:.9">© 2026 Florin-Ciprian Argatu · UPB · FIE · DMAECS · Licență <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/" rel="license" style="color:inherit">CC BY-NC-ND 4.0</a> · Utilizare necomercială, fără versiuni modificate, cu citarea autorului.</div>
+</body>
+</html>

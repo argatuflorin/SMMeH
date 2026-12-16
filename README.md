@@ -17,6 +17,7 @@ Florin Ciprian Argatu · 2026–2027. Denumiri conform STANDARD DENUMIRI ACADEMI
 | L07 | Puls și stare transmise prin MQTT (însoțește cursul C07) | [SMMeH_L07_MQTT_Puls_v1.0.html](L07/SMMeH_L07_MQTT_Puls_v1.0.html) |
 | L08 | Node-RED: dashboard pentru pulsul din L07 (însoțește cursul C08) | [SMMeH_L08_NodeRED_Dashboard_v1.0.html](L08/SMMeH_L08_NodeRED_Dashboard_v1.0.html) |
 | L09 | Stocarea și interogarea pulsului în InfluxDB (însoțește cursul C09) | [SMMeH_L09_InfluxDB_Puls_v1.0.html](L09/SMMeH_L09_InfluxDB_Puls_v1.0.html) |
+| L10 | Panou de monitorizare și alertă a pulsului în Home Assistant (însoțește cursul C10) | [SMMeH_L10_HA_Panou_Alerta_v1.0.html](L10/SMMeH_L10_HA_Panou_Alerta_v1.0.html) |
 
 **[Deschide Virtual Laboratory](https://argatuflorin.github.io/SMMeH/)**
 
